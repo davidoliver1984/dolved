@@ -760,3 +760,37 @@ neighbouring-service checks passed.
 
 Bulk withdrawal of current document versions is not part of this deployed revision and
 remains a separate usability change.
+
+### Bulk current-version withdrawal deployment — 30 November 2026
+
+Main revision `577cade03c0dd6631d82a95566fbf371c2c4a5b6` was deployed through the
+normal production Compose workflow. It adds the usability-focused **Withdraw current
+versions** bulk action with eligibility preflight, explicit destructive confirmation,
+normal audit history and Dify synchronisation. Only current approved versions qualify;
+withdrawal does not promote or resurrect an older version. The included operation-table
+migration `2026_11_30_000002_add_bulk_withdrawal_operation` ran successfully in batch 9.
+
+The API, worker and scheduler use `dolved-api:577cade`, image digest
+`sha256:97d552f27f22fc8916706805b7478d8a5b2b5e92d0cc11f32d554faccc844bf3`.
+The web uses `dolved-web:577cade`, image digest
+`sha256:731593072fc150a11856ae47fbaa9e197f27b1edfb4cb74d2fed99b551023b0b`.
+All four application containers carry the exact deployed OCI revision and are running
+without an OOM flag; API and web health checks pass. The migration and storage-init jobs
+exited cleanly. Public web and API HTTPS checks returned 200, the storage boundary returned
+its expected 403, and the private Dify backplane contained only Dify nginx plus the Dolved
+API and worker.
+
+The restricted pre-deployment backup is
+`/srv/dolved-pilot/backups/20261130-bulk-withdrawal-predeploy`. Its checksum-manifest
+SHA-256 is `c50b6f96770c20fa2eddafadb1ef1bd5b7bafd923a01785182860f921a09d311`;
+the directory is root-owned mode 0700 and its files are root-owned mode 0600. The previous
+immutable application images and release were retained for rollback.
+
+The general provider-free verifier passed preflight and then stopped only on the retained
+Dify API `OOMKilled=true` history flag from the known memory-limit incident. That Dify API
+remained running and healthy with zero restarts during this deployment. Focused revision,
+migration, completed-service, public endpoint, private-network, Dify reachability and
+neighbouring-service checks passed. Famvam remained at 13 running containers and its public
+endpoint returned 200. No Dify configuration, workflow, model, retrieval setting, corpus
+or provider operation changed, and no custom-RAG code or frozen custom-pipeline behaviour
+was modified.
