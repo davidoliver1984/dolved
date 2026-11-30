@@ -730,3 +730,33 @@ application already contains their accepted application lineage.
 Future routine releases must identify a `main` commit, or a release tag pointing to a
 `main` commit, and record the exact deployed images and published configuration. The full
 workflow and completion check are in [`CONTRIBUTING.md`](../../../CONTRIBUTING.md).
+
+### Member knowledge-access boundary deployment — 30 November 2026
+
+Main revision `5f4fa5f5d8e481acb1ce1e75df857648748a1f8f` was deployed through the
+normal production Compose workflow. It makes ordinary members question-only, applies
+their assigned-location scope to new and continuing conversations, preserves access to
+organisation-wide material, refreshes recent conversations after changes, and uses the
+workspace brand across the invitation-linked verification journey. The corresponding
+workspace-membership location migration ran successfully in batch 8.
+
+The API, worker and scheduler now use `dolved-api:5f4fa5f`, image digest
+`sha256:5a1b282ba15a9c7de130d62bc0c204f86a2b5ae009ace6d6ae610f052096e95a`.
+The web uses `dolved-web:5f4fa5f`, image digest
+`sha256:6c916cddd6c4cd37a18f9a81cb081975d8718a7950ebd9f9d957837479a67467`.
+All four containers carry the exact deployed OCI revision, are running without an OOM
+flag, and the API and web health checks pass. Public web and API HTTPS checks returned 200;
+the storage boundary returned its expected 403 response.
+
+The pre-deployment backup is
+`/srv/dolved-pilot/backups/20261130-member-boundary-predeploy`. Its checksum manifest has
+SHA-256 `61a5817114264ffb7276847c7affc7467c397d6909018cef255f4284d998efca`,
+and every listed file verified after deployment. Famvam remained running and was not
+modified. The Dify stack, workflow, model, retrieval settings, corpus and provider usage
+were not changed. The general verifier again stopped on the retained Dify API
+`OOMKilled` flag from the known memory-limit incident even though that API remains running
+and healthy; focused revision, migration, completed-service, HTTPS, backup and
+neighbouring-service checks passed.
+
+Bulk withdrawal of current document versions is not part of this deployed revision and
+remains a separate usability change.
