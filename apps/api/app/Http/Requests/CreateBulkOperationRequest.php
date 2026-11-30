@@ -68,7 +68,7 @@ final class CreateBulkOperationRequest extends FormRequest
                 return;
             }
             $allowed = match ($type) {
-                BulkOperationType::Approval, BulkOperationType::Promotion => [],
+                BulkOperationType::Approval, BulkOperationType::Withdrawal, BulkOperationType::Promotion => [],
                 BulkOperationType::ApplicabilityChange => ['location_public_ids'],
                 BulkOperationType::OwnerAssignment => ['owner_user_public_id'],
                 BulkOperationType::CategoryAssignment => ['category_public_id'],

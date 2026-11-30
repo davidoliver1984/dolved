@@ -204,10 +204,13 @@ final class BulkOperationFoundationTest extends TestCase
         [$owner, $workspace] = $this->ownerWorkspace();
         $document = Document::factory()->for($workspace)->indexed()->create();
         $family = DocumentFamily::factory()->for($workspace)->create();
+        $currentFamily = DocumentFamily::factory()->for($workspace)->create();
+        Document::factory()->for($workspace)->for($currentFamily, 'family')->indexed()->approved()->create();
         $promotion = $this->promotionItem($workspace, $owner);
 
         $cases = [
             ['bulk_approval', $document->public_id, [], 'eligible', null],
+            ['bulk_withdrawal', $currentFamily->public_id, [], 'eligible', null],
             ['bulk_promotion', $promotion->public_id, [], 'eligible', null],
             ['bulk_applicability_change', $family->public_id, ['location_public_ids' => []], 'excluded', 'no_authoritative_predecessor'],
             ['bulk_owner_assignment', $family->public_id, ['owner_user_public_id' => (string) Str::uuid()], 'excluded', 'requested_owner_not_active_member'],
@@ -229,8 +232,8 @@ final class BulkOperationFoundationTest extends TestCase
                 ->assertJsonPath('data.items.0.exclusion_reason', $reason);
         }
 
-        $this->assertDatabaseCount('bulk_operations', 7);
-        $this->assertDatabaseCount('bulk_operation_items', 7);
+        $this->assertDatabaseCount('bulk_operations', 8);
+        $this->assertDatabaseCount('bulk_operation_items', 8);
     }
 
     public function test_parent_bound_operation_discriminator_and_one_target_per_operation_are_structural(): void

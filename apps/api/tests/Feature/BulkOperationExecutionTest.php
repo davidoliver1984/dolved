@@ -15,8 +15,10 @@ use App\Enums\ImportMatchStatus;
 use App\Enums\ImportPreflightStatus;
 use App\Enums\PromotionAttemptStatus;
 use App\Jobs\ExecuteBulkOperation;
+use App\Jobs\SyncDifyDocument;
 use App\Models\BulkOperation;
 use App\Models\Document;
+use App\Models\DocumentFamily;
 use App\Models\ImportBatch;
 use App\Models\ImportDecisionSnapshot;
 use App\Models\ImportItem;
@@ -72,6 +74,57 @@ final class BulkOperationExecutionTest extends TestCase
         ]);
         $this->assertDatabaseHas('bulk_operation_audit_events', ['event_type' => 'bulk_operation.item_finalized']);
         $this->assertDatabaseHas('bulk_operation_audit_events', ['event_type' => 'bulk_operation.converged']);
+    }
+
+    public function test_bulk_withdrawal_withdraws_each_frozen_current_version_through_governance_audit(): void
+    {
+        Queue::fake();
+        [$owner, $workspace] = $this->ownerWorkspace();
+        $family = DocumentFamily::factory()->for($workspace)->create();
+        $predecessor = Document::factory()->for($workspace)->for($family, 'family')->indexed()->approved()->create([
+            'effective_from' => now()->subDays(2),
+            'approved_at' => now()->subDays(2),
+        ]);
+        $document = Document::factory()->for($workspace)->for($family, 'family')->indexed()->approved()->create([
+            'predecessor_document_id' => $predecessor->id,
+            'effective_from' => now()->subDay(),
+            'approved_at' => now()->subDay(),
+        ]);
+        $response = $this->actingAs($owner)->postJson("/api/workspaces/{$workspace->public_id}/bulk-operations", [
+            'operation_type' => 'bulk_withdrawal',
+            'selection_mode' => 'current_page',
+            'target_public_ids' => [$family->public_id],
+            'filters' => [],
+            'payload' => [],
+            'idempotency_key' => (string) Str::uuid(),
+        ])->assertCreated()
+            ->assertJsonPath('data.counts.eligible', 1)
+            ->assertJsonPath('data.items.0.target_public_id', $family->public_id);
+        $operation = BulkOperation::query()->where('public_id', $response->json('data.public_id'))->firstOrFail();
+        $this->actingAs($owner)->postJson($this->url($workspace, $operation).'/confirm')->assertOk();
+
+        app(ProcessBulkOperation::class)->handle($operation->refresh());
+
+        $this->assertSame('withdrawn', $document->refresh()->governance_status->value);
+        $this->assertNotNull($document->withdrawn_at);
+        $this->assertSame('succeeded', $operation->items()->sole()->execution_status->value);
+        $this->assertSame('completed', $operation->refresh()->status->value);
+        $this->assertDatabaseHas('document_governance_audit_events', [
+            'document_id' => $document->id,
+            'action' => 'withdrawn',
+        ]);
+        Queue::assertPushed(SyncDifyDocument::class, fn (SyncDifyDocument $job): bool => $job->documentId === $document->id);
+
+        $this->actingAs($owner)->postJson("/api/workspaces/{$workspace->public_id}/bulk-operations", [
+            'operation_type' => 'bulk_withdrawal',
+            'selection_mode' => 'current_page',
+            'target_public_ids' => [$family->public_id],
+            'filters' => [],
+            'payload' => [],
+            'idempotency_key' => (string) Str::uuid(),
+        ])->assertCreated()
+            ->assertJsonPath('data.counts.eligible', 0)
+            ->assertJsonPath('data.items.0.exclusion_reason', 'no_current_version');
     }
 
     public function test_changed_expected_state_is_not_applied_and_never_retried(): void

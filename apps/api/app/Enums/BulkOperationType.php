@@ -7,6 +7,7 @@ namespace App\Enums;
 enum BulkOperationType: string
 {
     case Approval = 'bulk_approval';
+    case Withdrawal = 'bulk_withdrawal';
     case Promotion = 'bulk_promotion';
     case ApplicabilityChange = 'bulk_applicability_change';
     case OwnerAssignment = 'bulk_owner_assignment';

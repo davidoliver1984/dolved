@@ -19,10 +19,13 @@ use App\Models\ImportItem;
 use App\Models\OrganisationalLocation;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Support\Documents\DocumentAuthorityTimeline;
 use Carbon\CarbonImmutable;
 
 final class ClassifyBulkTarget
 {
+    public function __construct(private DocumentAuthorityTimeline $timeline) {}
+
     /**
      * @param  array<string, mixed>  $payload
      * @return array{eligibility: BulkEligibilityStatus, reason: ?BulkExclusionReason, snapshot: array<string, mixed>}
@@ -31,6 +34,7 @@ final class ClassifyBulkTarget
     {
         return match ($type) {
             BulkOperationType::Approval => $this->approval($target),
+            BulkOperationType::Withdrawal => $this->withdrawal($target),
             BulkOperationType::Promotion => $this->promotion($target),
             BulkOperationType::ApplicabilityChange => $this->applicability($target, $workspace, $payload),
             BulkOperationType::OwnerAssignment => $this->owner($target, $workspace, $payload),
@@ -51,6 +55,37 @@ final class ClassifyBulkTarget
         };
 
         return $this->result($snapshot, $reason);
+    }
+
+    private function withdrawal(DocumentFamily $family): array
+    {
+        $current = $this->withdrawableCurrentDocument($family);
+        $snapshot = [
+            'current_document_public_id' => $current?->public_id,
+            'status' => $current?->status->value,
+            'governance_status' => $current?->governance_status->value,
+            'effective_from' => $current?->effective_from?->toISOString(),
+            'approved_at' => $current?->approved_at?->toISOString(),
+            'withdrawn_at' => $current?->withdrawn_at?->toISOString(),
+        ];
+
+        return $this->result(
+            $snapshot,
+            $current === null ? BulkExclusionReason::NoCurrentVersion : null,
+        );
+    }
+
+    private function withdrawableCurrentDocument(DocumentFamily $family): ?Document
+    {
+        $current = $this->timeline->resolve($family, now());
+
+        if (! $current instanceof Document
+            || $current->status !== DocumentStatus::Indexed
+            || $current->governance_status !== DocumentGovernanceStatus::Approved) {
+            return null;
+        }
+
+        return $current;
     }
 
     private function promotion(ImportItem $item): array

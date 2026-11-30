@@ -126,4 +126,25 @@ describe("DocumentLibraryTable", () => {
 
     expect(screen.getByRole("button", { name: "Review: Set category" })).toBeDefined();
   });
+
+  it("reviews withdrawal of the selected current versions with a clear warning", async () => {
+    vi.mocked(createBulkOperation).mockResolvedValue({ data: {
+      public_id: "operation-withdraw", operation_type: "bulk_withdrawal", status: "awaiting_confirmation",
+      selection_mode: "current_page", payload: {}, filters: {}, membership_digest: "digest",
+      confirmed_at: null, cancellation_requested_at: null,
+      counts: { total: 1, eligible: 1, excluded: 0, open_attempts: 0, waiting_on_subordinate: 0, succeeded: 0, skipped: 0, failed_retryable: 0, failed_permanent: 0, cancelled: 0 },
+      exclusions: {},
+      items: [{ ordinal: 1, target_kind: "family", target_public_id: "family-1", target_display_label: "Medication procedure", eligibility_status: "eligible", exclusion_reason: null, execution_status: "eligible", terminal_reason: null, result_identity: null }],
+    } });
+    render(<DocumentLibraryTable canManage metadata={{ categories: [], tags: [], owners: [], locations: [] }} page={page} query={{}} workspacePublicId="workspace-1" />);
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select Medication procedure" })[0]);
+    fireEvent.change(screen.getByLabelText("Bulk action"), { target: { value: "bulk_withdrawal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review: Withdraw current versions" }));
+
+    await waitFor(() => expect(createBulkOperation).toHaveBeenCalledWith("workspace-1", expect.objectContaining({
+      operation_type: "bulk_withdrawal", selection_mode: "current_page", target_public_ids: ["family-1"], payload: {},
+    })));
+    expect(screen.getByRole("heading", { name: "Confirm Withdraw current versions" })).toBeDefined();
+    expect(screen.getByText("Those versions will stop being used for new answers.", { exact: false })).toBeDefined();
+  });
 });

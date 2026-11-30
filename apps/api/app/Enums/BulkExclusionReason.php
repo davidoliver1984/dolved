@@ -14,6 +14,7 @@ enum BulkExclusionReason: string
     case MatchUnresolved = 'match_unresolved';
     case ReadinessCriteriaIncomplete = 'readiness_criteria_incomplete';
     case NoAuthoritativePredecessor = 'no_authoritative_predecessor';
+    case NoCurrentVersion = 'no_current_version';
     case NoOpUnchangedApplicability = 'no_op_unchanged_applicability';
     case InvalidOrRetiredLocation = 'invalid_or_retired_location';
     case RequestedOwnerNotActiveMember = 'requested_owner_not_active_member';

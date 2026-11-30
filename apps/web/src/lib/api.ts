@@ -414,7 +414,7 @@ export type DocumentFamilyPage = {
   meta: { current_page: number; last_page: number; per_page: number; total: number };
 };
 
-export type BulkOperationType = "bulk_approval" | "bulk_applicability_change" | "bulk_category_assignment" | "bulk_owner_assignment" | "bulk_tag_change" | "bulk_review_date_assignment";
+export type BulkOperationType = "bulk_approval" | "bulk_withdrawal" | "bulk_applicability_change" | "bulk_category_assignment" | "bulk_owner_assignment" | "bulk_tag_change" | "bulk_review_date_assignment";
 
 export type BulkOperationSnapshot = {
   public_id: string;

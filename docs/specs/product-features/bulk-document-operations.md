@@ -101,11 +101,12 @@ evaluation/provider rules — this specification neither relaxes nor tightens th
 
 ### V1 operation allowlist
 
-**A deliberately small, closed set for V1** — every candidate the brief
-names is addressed explicitly; destructive and high-consequence actions
-are deferred rather than casually included.
+**A deliberately small, closed set** — every candidate the brief names is
+addressed explicitly. Bulk withdrawal was added as a bounded usability
+extension after the original V1 boundary; bulk deletion and rescheduling
+remain deferred.
 
-| # | Operation | Included in V1 | Target type | Backing single-item action | Mutates metadata or creates a successor | Can leave a knowledge gap |
+| # | Operation | Included | Target type | Backing single-item action | Mutates metadata or creates a successor | Can leave a knowledge gap |
 |---|---|---|---|---|---|---|
 | 1 | Bulk approval | **Yes** | Version (`Document`) | `ApproveDocumentVersion` | Governance transition, no new row | No |
 | 2 | Bulk promotion of resolved staged `ImportItem`s | **Yes** | `ImportItem` | `PromotionAttempt` sequence ([import staging and promotion specification](../product-features/import-staging-and-promotion.md)) | Creates a new `Document` | No |
@@ -115,19 +116,17 @@ are deferred rather than casually included.
 | 6 | Bulk tag add/remove/replace | **Yes** | Family | [document metadata specification](../data-api-contracts/document-family-and-version-metadata.md)'s lock-based tag-assignment action | Metadata only | No |
 | 7 | Bulk review-due-date assignment | **Yes** | Family | [document metadata specification](../data-api-contracts/document-family-and-version-metadata.md)'s review-date action | Metadata only | No |
 | 8 | Bulk deletion (family or version) | **Deferred from V1** | — | — | — | — |
-| 9 | Bulk withdrawal/rescheduling | **Deferred from V1** | — | — | — | — |
-| 10 | Retry of a previously failed/skipped bulk item | **Yes**, as its own distinct concept — see "Retry semantics" below, not a new operation type | Whichever the original item's target was | The original item's own backing action | — | — |
+| 9 | Bulk withdrawal of current versions | **Yes**, as a later bounded usability extension | Family (fans out to its frozen current version) | `WithdrawDocumentVersion` | Governance transition, no new row | Yes — a family may have no current version until another approved version attains authority |
+| 10 | Bulk rescheduling | **Deferred** | — | — | — | — |
+| 11 | Retry of a previously failed/skipped bulk item | **Yes**, as its own distinct concept — see "Retry semantics" below, not a new operation type | Whichever the original item's target was | The original item's own backing action | — | — |
 
-**Deferred explicitly, not by omission**: bulk deletion and bulk
-withdrawal/rescheduling are **not** in the V1 allowlist. Both are
-genuinely destructive or authority-affecting at scale, and this specification
-declines to introduce them casually. **The existing single-item path
-remains fully available for both** — an owner/admin may withdraw or
-delete documents one at a time through [version-governance specification](../product-features/version-governance-content-reuse-and-family-deletion.md)'s existing governance
-routes and family-deletion preview/confirm flow, entirely unaffected by
-this specification. A future ADR may extend this allowlist once a genuine,
-demonstrated need is established, following exactly the same pattern this
-ADR itself establishes.
+**Deferred explicitly, not by omission**: bulk deletion and rescheduling
+remain outside the allowlist. Bulk withdrawal reuses the existing
+single-version governance action, freezes each selected family's current
+version during preflight, excludes families without a current version,
+and requires the existing reviewed confirmation before queued execution.
+Deletion remains available only through its single-family preview/confirm
+flow.
 
 **Every included operation's typed exclusion conditions, retryability,
 confirmation severity, and audit event** are specified per-operation in
@@ -458,7 +457,7 @@ immutable, per "Target-type enforcement" above), kept distinct from the
 primary truth table because the requirement is operation-specific, not
 execution-state-specific: bulk promotion and bulk applicability change
 each create a new entity that must be referenceable, so `result_identity`
-is **required**; every other V1 operation (approval, owner/category/tag/
+is **required**; every other operation (approval, withdrawal, owner/category/tag/
 review-date assignment) mutates the existing target in place with nothing
 new to reference, so `result_identity` is **forbidden**:
 
@@ -468,7 +467,7 @@ CHECK (
   OR (
     (operation_type IN ('bulk_promotion', 'bulk_applicability_change')
        AND result_identity IS NOT NULL)
-    OR (operation_type IN ('bulk_approval', 'bulk_owner_assignment',
+    OR (operation_type IN ('bulk_approval', 'bulk_withdrawal', 'bulk_owner_assignment',
           'bulk_category_assignment', 'bulk_tag_change',
           'bulk_review_date_assignment')
        AND result_identity IS NULL)
@@ -596,7 +595,7 @@ CHECK (
        AND target_import_item_id IS NOT NULL
        AND target_family_id IS NULL AND target_document_id IS NULL)
     OR (operation_type IN (
-          'bulk_applicability_change', 'bulk_owner_assignment',
+          'bulk_withdrawal', 'bulk_applicability_change', 'bulk_owner_assignment',
           'bulk_category_assignment', 'bulk_tag_change',
           'bulk_review_date_assignment'
         )
@@ -2259,7 +2258,7 @@ department/team control is shown in V1.
 
 **Withdrawn: "bounded and enumerated at implementation time" as the
 description of any operation's exclusion/result vocabulary.** Every
-stable semantic category below is fixed by this specification, for all seven V1
+stable semantic category below is fixed by this specification, for all eight
 operation types; only the low-level infrastructure code beneath a given
 category (an exact string constant, a specific database error class) is
 implementation detail.
@@ -2289,6 +2288,18 @@ version has genuinely *attained* authority depends on [versioning and temporal-a
 `authority_start` derivation, unaffected by this specification — approval alone
 **never guarantees current/searchable authority**. Knowledge-gap
 behaviour: none — approval only ever adds authority, never removes it.
+
+**Bulk withdrawal** — target kind: family, with the exact current version
+identity frozen in `expected_state_snapshot`. Required capability:
+owner/admin. Payload shape: none. Confirmation severity: warning.
+Preflight eligibility: the family has an indexed, approved version that is
+current at freeze time. Exclusion category: `no_current_version`.
+Mutation-boundary skips: the frozen current identity or governance facts
+changed, the target no longer exists, or authorisation changed. Backing
+action: `WithdrawDocumentVersion`, unmodified, including its governance
+audit and downstream Dify synchronisation. Item success: the frozen version
+is governance-`WITHDRAWN`; the operation does not silently promote an older
+version.
 
 **Bulk promotion** — target kind: `ImportItem`. Required capability:
 owner/admin. Payload shape: none (promotion uses the item's own current
@@ -2708,13 +2719,13 @@ Rejected outright, per the brief's own settled decision — promotion and
 approval remain distinct operation types, distinct confirmations, and
 distinct audit events; no combined shortcut is introduced.
 
-### Including bulk deletion, withdrawal, or rescheduling in the V1
-### allowlist
+### Including bulk deletion or rescheduling in the allowlist
 
-Rejected for V1 — both are genuinely destructive or authority-affecting
-at scale; the existing single-item path remains fully available for
-either, and this specification declines to introduce their bulk form without a
-separately demonstrated need.
+Rejected — both remain destructive or authority-affecting at scale, and
+their existing single-item paths remain available. Bulk withdrawal was
+subsequently added as a bounded usability extension after a demonstrated
+need: it freezes the exact current version during preflight, excludes
+families without one, and requires an explicit destructive confirmation.
 
 ### Python-owned bulk orchestration
 
@@ -3042,8 +3053,10 @@ execution-state-keyed primary table should not be overloaded to express.
   the derived-never-stored aggregate rule each close a real correctness
   risk this decomposition has repeatedly had to correct for other
   entities.
-- Deferring bulk deletion/withdrawal keeps V1's blast radius honestly
-  bounded.
+- Continuing to defer bulk deletion and rescheduling keeps the allowlist's
+  blast radius honestly bounded. Bulk withdrawal remains bounded by frozen
+  membership, per-family current-version eligibility, and reviewed
+  confirmation.
 - Reusing Laravel's own already-proven database-queue pattern avoids
   inventing a new execution mechanism, and correctly avoids importing the
   Python HMAC worker pattern where no external trust boundary is actually
@@ -3084,7 +3097,7 @@ ADR-0032's artefact/projection mechanics; [import staging and promotion specific
 mechanics beyond invoking its existing `PromotionAttempt` sequence and
 shared checksum-serialization primitive unmodified; [governance notifications specification](../product-features/document-governance-notifications-and-reminders.md)'s
 notification delivery, recipients, or preferences; ADR-0037's export;
-bulk deletion, withdrawal, or rescheduling (explicitly deferred); the
+bulk deletion or rescheduling (explicitly deferred); the
 exact numeric values for maximum target count, retry ceilings, or
 stuck-operation thresholds (R25/R26 implementation measurement).
 
@@ -3559,17 +3572,19 @@ unconstrained by the item `CHECK` truth table.
    `started_at`/`result_identity` contradiction across every truth-table
    branch.
 
-10. **Confirmation that no settled decision changed**: the seven-operation
-    V1 allowlist, frozen membership, partial execution, approval without
+10. **Confirmation that no settled decision changed in that design pass**:
+    the original seven-operation V1 allowlist, frozen membership, partial execution, approval without
     four-eyes, the promotion/approval separation, Laravel-exclusive
     orchestration ownership, applicability-only successors, subordinate
     workflow ownership (Laravel decides, Python reports only bounded
-    technical results), the deferral of bulk deletion/withdrawal/
-    rescheduling, target retirement's historical-record design, permanent
+    technical results), the original deferral of bulk deletion, withdrawal,
+    and rescheduling, target retirement's historical-record design, permanent
     actor provenance, the required visual checkpoints, and every
     ADR-0030–0034 decision are all unchanged — this pass added
     constraints and closed gaps around the existing model; it did not
-    redesign any accepted behaviour.
+    redesign any accepted behaviour. Bulk withdrawal was added later as the
+    separately justified bounded extension described above; deletion and
+    rescheduling remain deferred.
 
 11. **Remaining contradiction or blocker**: none identified in this pass.
 

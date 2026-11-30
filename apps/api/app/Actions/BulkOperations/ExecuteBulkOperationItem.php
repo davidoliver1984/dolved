@@ -10,6 +10,7 @@ use App\Actions\Documents\CreateApplicabilityOnlySuccessor;
 use App\Actions\Documents\ExecuteDocumentGovernanceCommand;
 use App\Actions\Documents\SyncDocumentFamilyTags;
 use App\Actions\Documents\UpdateDocumentFamilyMetadata;
+use App\Actions\Documents\WithdrawDocumentVersion;
 use App\Actions\Imports\ReserveImportPromotion;
 use App\Enums\BulkAttemptStatus;
 use App\Enums\BulkAttemptSuccessKind;
@@ -45,6 +46,7 @@ final readonly class ExecuteBulkOperationItem
         private ClassifyBulkTarget $classify,
         private StructuredExtractionCanonicaliser $canonical,
         private ApproveDocumentVersion $approve,
+        private WithdrawDocumentVersion $withdraw,
         private ExecuteDocumentGovernanceCommand $governanceCommand,
         private UpdateDocumentFamilyMetadata $metadata,
         private ChangeDocumentFamilyOwner $ownerChange,
@@ -101,6 +103,7 @@ final readonly class ExecuteBulkOperationItem
 
         return match ($operation->operation_type) {
             BulkOperationType::Approval => $this->completeLocal($lockedAttempt, fn () => $this->approve($target, $actor, $lockedAttempt)),
+            BulkOperationType::Withdrawal => $this->completeLocal($lockedAttempt, fn () => $this->withdrawCurrent($item, $target, $actor, $lockedAttempt)),
             BulkOperationType::OwnerAssignment => $this->completeLocal($lockedAttempt, fn () => $this->assignOwner($target, $actor, $payload, $lockedAttempt)),
             BulkOperationType::CategoryAssignment => $this->completeLocal($lockedAttempt, fn () => $this->assignCategory($target, $actor, $payload)),
             BulkOperationType::TagChange => $this->completeLocal($lockedAttempt, fn () => $this->changeTags($target, $actor, $payload)),
@@ -133,6 +136,7 @@ final readonly class ExecuteBulkOperationItem
 
         return match ($item->operation_type) {
             BulkOperationType::Approval => $this->lockLineage->handle($target)[1],
+            BulkOperationType::Withdrawal => $this->lockWithdrawalTarget($target, $item),
             BulkOperationType::Promotion => ImportItem::query()->lockForUpdate()->findOrFail($target->id),
             BulkOperationType::ApplicabilityChange => $this->lockApplicabilityTarget($target, $item),
             default => DocumentFamily::query()->lockForUpdate()->findOrFail($target->id),
@@ -148,6 +152,17 @@ final readonly class ExecuteBulkOperationItem
         return DocumentFamily::query()->findOrFail($family->id);
     }
 
+    private function lockWithdrawalTarget(DocumentFamily $family, BulkOperationItem $item): DocumentFamily
+    {
+        $document = Document::query()
+            ->where('document_family_id', $family->id)
+            ->where('public_id', $item->expected_state_snapshot['current_document_public_id'] ?? null)
+            ->firstOrFail();
+        $this->lockLineage->handle($document);
+
+        return DocumentFamily::query()->findOrFail($family->id);
+    }
+
     private function approve(Document $target, User $actor, BulkOperationItemAttempt $attempt): Document
     {
         [$result] = $this->governanceCommand->handle(
@@ -157,6 +172,24 @@ final readonly class ExecuteBulkOperationItem
             $attempt->invocation_idempotency_key,
             [],
             fn (): Document => $this->approve->handle($target, $actor),
+        );
+
+        return $result;
+    }
+
+    private function withdrawCurrent(BulkOperationItem $item, DocumentFamily $family, User $actor, BulkOperationItemAttempt $attempt): Document
+    {
+        $document = Document::query()
+            ->where('document_family_id', $family->id)
+            ->where('public_id', $item->expected_state_snapshot['current_document_public_id'] ?? null)
+            ->firstOrFail();
+        [$result] = $this->governanceCommand->handle(
+            $document,
+            $actor,
+            'withdraw',
+            $attempt->invocation_idempotency_key,
+            [],
+            fn (): Document => $this->withdraw->handle($document, $actor),
         );
 
         return $result;
