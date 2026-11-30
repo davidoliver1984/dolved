@@ -17,7 +17,7 @@ final class ImportWorkflowApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_member_can_create_a_private_import_batch_and_resume_it(): void
+    public function test_administrator_can_create_a_private_import_batch_and_resume_it(): void
     {
         [$user, $workspace] = $this->memberWorkspace();
         $storage = $this->mock(ImportStagingStorage::class);
@@ -118,7 +118,7 @@ final class ImportWorkflowApiTest extends TestCase
     {
         $user = User::factory()->create();
         $workspace = Workspace::factory()->create(['created_by_user_id' => $user->id]);
-        WorkspaceMembership::factory()->for($workspace)->for($user)->member()->create();
+        WorkspaceMembership::factory()->for($workspace)->for($user)->admin()->create();
 
         return [$user, $workspace];
     }

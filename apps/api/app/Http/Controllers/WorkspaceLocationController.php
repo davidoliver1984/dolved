@@ -9,6 +9,7 @@ use App\Models\OrganisationalLocation;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Queries\Workspaces\FindWorkspaceForUser;
+use App\Services\Workspaces\MemberKnowledgeScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,23 @@ use Illuminate\Validation\Rule;
 
 final class WorkspaceLocationController extends Controller
 {
+    public function chatIndex(
+        Request $request,
+        string $workspacePublicId,
+        FindWorkspaceForUser $workspaces,
+        MemberKnowledgeScope $scope,
+    ): JsonResponse {
+        /** @var User $user */
+        $user = $request->user();
+        $workspace = $workspaces->handle($user, $workspacePublicId)->workspace;
+
+        return response()->json(['data' => $scope->availableLocations($user, $workspace)
+            ->map(fn (OrganisationalLocation $location): array => [
+                'public_id' => $location->public_id,
+                'name' => $location->name,
+            ])->values()->all()]);
+    }
+
     public function index(Request $request, string $workspacePublicId, FindWorkspaceForUser $workspaces): JsonResponse
     {
         $workspace = $this->workspace($request, $workspacePublicId, $workspaces);

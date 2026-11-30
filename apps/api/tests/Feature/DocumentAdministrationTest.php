@@ -45,11 +45,11 @@ class DocumentAdministrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_active_members_can_list_only_their_workspace_documents(): void
+    public function test_administrators_can_list_only_their_workspace_documents(): void
     {
         $user = User::factory()->create();
         $workspace = Workspace::factory()->create();
-        WorkspaceMembership::factory()->for($workspace)->for($user)->member()->create();
+        WorkspaceMembership::factory()->for($workspace)->for($user)->admin()->create();
         $owned = Document::factory()->for($workspace)->create(['source_filename' => 'Needle policy.pdf']);
         Document::factory()->create(['source_filename' => 'Other tenant.pdf']);
 

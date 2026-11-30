@@ -3,7 +3,11 @@
 namespace App\Models;
 
 use App\Enums\PlatformRole;
+use App\Enums\WorkspaceInvitationStatus;
+use App\Notifications\BrandedVerifyEmail;
+use App\Services\Branding\WorkspaceBranding;
 use Database\Factories\UserFactory;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -48,6 +52,29 @@ class User extends Authenticatable implements MustVerifyEmail
             'platform_role' => PlatformRole::class,
             'disabled_at' => 'immutable_datetime',
         ];
+    }
+
+    public function sendEmailVerificationNotification(): void
+    {
+        $branding = app(WorkspaceBranding::class);
+        $token = request()->string('invitation_token')->value();
+        if ($token !== '') {
+            $invitation = WorkspaceInvitation::query()
+                ->with('workspace')
+                ->where('token_digest', hash('sha256', $token))
+                ->where('invited_email', $this->email)
+                ->where('status', WorkspaceInvitationStatus::Pending)
+                ->where('expires_at', '>', now())
+                ->first();
+            if ($invitation !== null) {
+                $configuration = $branding->effective($invitation->workspace)['configuration'];
+                $this->notify(new BrandedVerifyEmail($configuration));
+
+                return;
+            }
+        }
+
+        $this->notify(new VerifyEmail);
     }
 
     public function hasPlatformAdministratorAccess(): bool

@@ -7,11 +7,13 @@ namespace Tests\Feature;
 use App\Enums\DocumentApplicabilityScope;
 use App\Enums\DocumentGovernanceStatus;
 use App\Enums\DocumentStatus;
+use App\Enums\WorkspaceRole;
 use App\Models\Document;
 use App\Models\DocumentFamily;
 use App\Models\OrganisationalLocation;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Models\WorkspaceMembership;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -91,6 +93,34 @@ final class WorkspaceKnowledgeReadinessTest extends TestCase
             ->assertJsonPath('data.0.question', 'What are the key points in Medication policy?')
             ->assertJsonPath('data.1.question', 'What are the key points in Safeguarding procedure?')
             ->assertJsonMissing(['question' => 'What are the key points in Unapproved private draft?']);
+    }
+
+    public function test_member_readiness_and_starter_questions_only_include_organisation_wide_and_assigned_locations(): void
+    {
+        [$owner, $workspace] = $this->ownerWorkspace();
+        $member = User::factory()->create();
+        $membership = WorkspaceMembership::factory()->for($workspace)->for($member)->create([
+            'role' => WorkspaceRole::Member,
+        ]);
+        $riverside = OrganisationalLocation::factory()->for($workspace)->create(['name' => 'Riverside', 'kind' => 'site']);
+        $oakfield = OrganisationalLocation::factory()->for($workspace)->create(['name' => 'Oakfield', 'kind' => 'site']);
+        $membership->assignedLocations()->attach($riverside->id, ['workspace_id' => $workspace->id]);
+
+        $this->searchableDocument($workspace, $owner, 'General handbook');
+        $riversideDocument = $this->searchableDocument($workspace, $owner, 'Riverside handbook');
+        $oakfieldDocument = $this->searchableDocument($workspace, $owner, 'Oakfield handbook');
+        $this->specificApplicability($riversideDocument, [$riverside->id]);
+        $this->specificApplicability($oakfieldDocument, [$oakfield->id]);
+
+        $this->actingAs($member)->getJson($this->readinessUrl($workspace))
+            ->assertOk()
+            ->assertExactJson(['data' => ['searchable_document_count' => 2]]);
+        $this->getJson($this->starterUrl($workspace))
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['question' => 'What are the key points in General handbook?'])
+            ->assertJsonFragment(['question' => 'What are the key points in Riverside handbook?'])
+            ->assertJsonMissing(['question' => 'What are the key points in Oakfield handbook?']);
     }
 
     public function test_workspace_membership_conceals_cross_workspace_readiness_and_starters(): void

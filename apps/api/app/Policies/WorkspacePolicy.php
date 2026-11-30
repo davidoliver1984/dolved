@@ -53,14 +53,12 @@ class WorkspacePolicy
 
     public function uploadDocuments(User $user, Workspace $workspace): bool
     {
-        return $workspace->memberships()
-            ->whereBelongsTo($user)
-            ->exists();
+        return $this->viewAdministration($user, $workspace);
     }
 
     public function viewDocumentMetadata(User $user, Workspace $workspace): bool
     {
-        return $this->uploadDocuments($user, $workspace);
+        return $this->viewAdministration($user, $workspace);
     }
 
     public function manageDocumentMetadata(User $user, Workspace $workspace): bool

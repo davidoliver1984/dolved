@@ -290,21 +290,32 @@ invitation issuance is itself owner-only for the `ADMIN` role, closing
 that path structurally, not by convention). Only the owner may create or
 remove admins.
 
-**Why "any member" is rejected for retry/delete (Alternative 1),
-evaluated rather than merely asserted:** upload and ingestion-request
-remain open to any active member — that pattern is correct and unchanged,
-because uploading is *adding* to the shared knowledge base, a
-collaborative act with limited individual blast radius. Retry and delete
+**Why "any member" is rejected for document operations (Alternative 1),
+evaluated rather than merely asserted:** document upload, import, metadata,
+governance, retry and deletion are owner/administrator responsibilities.
+An ordinary member's product surface is grounded question-answering and
+their own conversation history. Retry and delete
 are different in kind: delete removes content the *whole team* may depend
 on, not just what the acting member contributed, and is the one command
 in this document that is deliberately hard to fully undo (see "Document
 deletion" below); retry re-consumes real provider cost and queue capacity
 on a re-triggerable basis. Restricting both to owner/admin is the smallest
-rule that keeps ordinary collaborative use (upload, ask questions,
-inspect documents already authorised) exactly as unrestricted as it is
-today, while keeping the two genuinely consequential, hard-to-reverse
-administrative actions behind the same authority tier this document
-already requires for membership and ownership changes.
+rule keeps every knowledge-base mutation behind the same authority tier
+this document already requires for membership and ownership changes.
+Members may still open a source linked from their answer when that source
+is organisation-wide or within a location assigned to their membership;
+they do not receive the library or processing-management surfaces.
+
+### Member knowledge locations
+
+People & Roles is the authority for an ordinary member's location access.
+An owner or administrator may assign zero or more active registered
+locations to a member. Every member may search organisation-wide material;
+their assigned locations are the only additional location contexts they
+may choose. The API validates that location scope when a conversation is
+created and again before every continuation, so hiding an option in the UI
+is never the access boundary. Owner and administrator knowledge access is
+workspace-wide and does not depend on an assignment list.
 
 ### Ownership transfer
 
@@ -630,8 +641,8 @@ explicit owner/admin command.
 
 **A new, distinct action — not an extension of `RequestDocumentIngestion`
 — deliberately, because the two operations have different authorization
-tiers.** `RequestDocumentIngestion` (any active member, `UPLOADED →
-QUEUED`) and the new retry action (owner/admin only, `FAILED → QUEUED`)
+tiers.** `RequestDocumentIngestion` (owner/admin, `UPLOADED → QUEUED`) and
+the new retry action (owner/admin only, `FAILED → QUEUED`)
 reuse the same low-level mechanics — a fresh `event_id`, a validated
 `DocumentIngestionRequestedPayload`, one `OutboxEvent` row written inside
 the same transaction as the status change, under the same row-locked,

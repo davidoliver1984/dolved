@@ -7,12 +7,14 @@ namespace App\Policies;
 use App\Enums\WorkspaceRole;
 use App\Models\Document;
 use App\Models\User;
+use App\Services\Workspaces\MemberKnowledgeScope;
 
 class DocumentPolicy
 {
     public function view(User $user, Document $document): bool
     {
-        return $this->isActiveWorkspaceMember($user, $document);
+        return $this->isActiveWorkspaceMember($user, $document)
+            && app(MemberKnowledgeScope::class)->canViewDocument($user, $document);
     }
 
     public function retry(User $user, Document $document): bool
@@ -27,12 +29,12 @@ class DocumentPolicy
 
     public function requestIngestion(User $user, Document $document): bool
     {
-        return $this->isActiveWorkspaceMember($user, $document);
+        return $this->isAdministrator($user, $document);
     }
 
     public function completeUpload(User $user, Document $document): bool
     {
-        return $this->isActiveWorkspaceMember($user, $document);
+        return $this->isAdministrator($user, $document);
     }
 
     private function isActiveWorkspaceMember(

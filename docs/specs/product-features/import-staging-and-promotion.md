@@ -35,7 +35,9 @@ targeting parameter and no batching. `DocumentObjectStorage`
 (`apps/api/app/Services/Documents/DocumentObjectStorage.php`), read in
 full, wraps Laravel's generic filesystem abstraction (`temporaryUploadUrl`)
 with no conditional-create, write-once, or object-versioning support
-today. `WorkspaceMembership` carries no location field. ADR-0007's
+today. A separate membership-to-location relation governs question access;
+it does not alter
+the immutable applicability snapshot recorded during import. ADR-0007's
 technical lifecycle has no valid transition from `UPLOADING`/`UPLOADED`
 directly to a terminal failure or expiry state — "an interrupted upload
 simply does not progress" is explicitly *not* itself a terminal condition.

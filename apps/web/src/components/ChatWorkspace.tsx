@@ -303,6 +303,7 @@ export function ChatWorkspace({
   const refreshList = useCallback(async () => {
     const items = await services.list(workspaceId);
     setConversations(items);
+    window.dispatchEvent(new CustomEvent("dolved:conversations-changed", { detail: { workspaceId } }));
     return items;
   }, [services, workspaceId]);
 

@@ -178,6 +178,7 @@ Route::middleware(['auth:sanctum', 'account.enabled', 'verified'])->group(functi
     Route::get('/workspaces/{workspacePublicId}/usage', [WorkspaceUsageController::class, 'show']);
     Route::get('/workspaces/{workspacePublicId}/usage/export', [WorkspaceUsageController::class, 'export']);
     Route::get('/workspaces/{workspacePublicId}/locations', [WorkspaceLocationController::class, 'index']);
+    Route::get('/workspaces/{workspacePublicId}/chat-locations', [WorkspaceLocationController::class, 'chatIndex']);
     Route::post('/workspaces/{workspacePublicId}/locations', [WorkspaceLocationController::class, 'store']);
     Route::patch('/workspaces/{workspacePublicId}/locations/{locationPublicId}/retire', [WorkspaceLocationController::class, 'retire']);
     Route::get('/workspaces/{workspacePublicId}/question-review/policy', [QuestionReviewController::class, 'policy']);
@@ -194,6 +195,7 @@ Route::middleware(['auth:sanctum', 'account.enabled', 'verified'])->group(functi
     Route::post('/workspaces/{workspacePublicId}/invitations', [WorkspaceAdministrationController::class, 'issue']);
     Route::delete('/workspaces/{workspacePublicId}/invitations/{invitationPublicId}', [WorkspaceAdministrationController::class, 'revoke']);
     Route::patch('/workspaces/{workspacePublicId}/memberships/{membershipPublicId}/role', [WorkspaceAdministrationController::class, 'changeRole']);
+    Route::put('/workspaces/{workspacePublicId}/memberships/{membershipPublicId}/locations', [WorkspaceAdministrationController::class, 'updateLocations']);
     Route::delete('/workspaces/{workspacePublicId}/memberships/{membershipPublicId}', [WorkspaceAdministrationController::class, 'remove']);
     Route::post('/workspaces/{workspacePublicId}/memberships/{membershipPublicId}/ownership-transfers', [WorkspaceAdministrationController::class, 'transfer']);
     Route::delete('/workspaces/{workspacePublicId}/membership', [WorkspaceAdministrationController::class, 'leave']);

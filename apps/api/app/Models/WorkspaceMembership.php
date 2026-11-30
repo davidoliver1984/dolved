@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Str;
 
 #[Fillable(['public_id', 'workspace_id', 'user_id', 'role', 'joined_at'])]
@@ -56,5 +57,19 @@ class WorkspaceMembership extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Locations an ordinary member is allowed to use as question context.
+     * Owner and administrator access is role-derived and does not use this list.
+     *
+     * @return BelongsToMany<OrganisationalLocation, $this>
+     */
+    public function assignedLocations(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            OrganisationalLocation::class,
+            'workspace_membership_locations',
+        )->withPivot('workspace_id')->withTimestamps();
     }
 }

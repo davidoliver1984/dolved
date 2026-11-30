@@ -18,6 +18,7 @@ use App\Models\GenerationRun;
 use App\Models\OrganisationalLocation;
 use App\Models\User;
 use App\Queries\Workspaces\FindWorkspaceForUser;
+use App\Services\Workspaces\MemberKnowledgeScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -40,7 +41,7 @@ class ConversationController extends Controller
         return ConversationResource::collection($conversations);
     }
 
-    public function store(Request $request, string $workspacePublicId, FindWorkspaceForUser $workspaces, CreateConversation $create): ConversationResource
+    public function store(Request $request, string $workspacePublicId, FindWorkspaceForUser $workspaces, CreateConversation $create, MemberKnowledgeScope $scope): ConversationResource
     {
         /** @var User $user */
         $user = $request->user();
@@ -54,6 +55,10 @@ class ConversationController extends Controller
                 ->where('public_id', $request->string('selected_location_id')->value())
                 ->firstOrFail()
             : null;
+        abort_if(
+            $selectedLocation !== null && ! $scope->canUseLocation($user, $workspace, $selectedLocation),
+            404,
+        );
 
         return new ConversationResource($create->handle($workspace, $user, $selectedLocation));
     }
@@ -65,11 +70,17 @@ class ConversationController extends Controller
         return new ConversationResource($this->loadConversation($conversation));
     }
 
-    public function message(StoreConversationMessageRequest $request, string $workspacePublicId, string $conversationPublicId, FindWorkspaceForUser $workspaces, SubmitConversationMessage $submit): JsonResponse
+    public function message(StoreConversationMessageRequest $request, string $workspacePublicId, string $conversationPublicId, FindWorkspaceForUser $workspaces, SubmitConversationMessage $submit, MemberKnowledgeScope $scope): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
         $conversation = $this->conversation($request, $workspaces, $workspacePublicId, $conversationPublicId);
+        $conversation->loadMissing(['workspace', 'selectedLocation']);
+        abort_if(
+            $conversation->selectedLocation !== null
+                && ! $scope->canUseLocation($user, $conversation->workspace, $conversation->selectedLocation),
+            404,
+        );
         try {
             $run = $submit->handle($conversation, $user, trim($request->string('message')->value()), $request->string('idempotency_key')->value());
         } catch (ConversationException $exception) {

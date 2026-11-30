@@ -107,9 +107,9 @@ class DocumentIngestionPublicationTest extends TestCase
         $this->assertNotSame('not-a-uuid', $replacement);
     }
 
-    public function test_all_workspace_roles_can_request_ingestion(): void
+    public function test_only_workspace_administrators_can_request_ingestion(): void
     {
-        foreach (WorkspaceRole::cases() as $role) {
+        foreach ([WorkspaceRole::Owner, WorkspaceRole::Admin] as $role) {
             [$user, $workspace] = $this->memberWorkspace($role);
             $document = Document::factory()
                 ->for($workspace)
@@ -122,7 +122,11 @@ class DocumentIngestionPublicationTest extends TestCase
                 ->assertAccepted();
         }
 
-        $this->assertDatabaseCount('outbox_events', 3);
+        [$member, $workspace] = $this->memberWorkspace(WorkspaceRole::Member);
+        $document = Document::factory()->for($workspace)->for($member, 'createdBy')->uploaded()->create();
+        $this->actingAs($member)->postJson($this->url($workspace, $document))->assertForbidden();
+
+        $this->assertDatabaseCount('outbox_events', 2);
     }
 
     #[DataProvider('idempotentStatusProvider')]
@@ -513,7 +517,7 @@ class DocumentIngestionPublicationTest extends TestCase
      * @return array{User, Workspace}
      */
     private function memberWorkspace(
-        WorkspaceRole $role = WorkspaceRole::Member,
+        WorkspaceRole $role = WorkspaceRole::Admin,
     ): array {
         $user = User::factory()->create();
         $workspace = Workspace::factory()

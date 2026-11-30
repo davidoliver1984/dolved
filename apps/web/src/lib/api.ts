@@ -237,10 +237,12 @@ export type WorkspaceMembership = {
   user: { name: string; email: string };
   role: WorkspaceRole;
   joined_at: string | null;
+  locations?: Array<{ public_id: string; name: string }>;
   capabilities: {
     change_role: boolean;
     remove: boolean;
     transfer_ownership: boolean;
+    manage_locations?: boolean;
   };
 };
 
@@ -705,6 +707,17 @@ export function changeWorkspaceMemberRole(
   );
 }
 
+export function updateWorkspaceMemberLocations(
+  workspacePublicId: string,
+  membershipPublicId: string,
+  locationPublicIds: string[],
+): Promise<unknown> {
+  return apiFetch(
+    `/api/workspaces/${encodeURIComponent(workspacePublicId)}/memberships/${encodeURIComponent(membershipPublicId)}/locations`,
+    { method: "PUT", body: JSON.stringify({ location_public_ids: locationPublicIds }) },
+  );
+}
+
 export function removeWorkspaceMember(
   workspacePublicId: string,
   membershipPublicId: string,
@@ -810,6 +823,7 @@ function mutationFeedback(path: string, method: string): string | null {
   if (verb === "POST" && matches(/\/invitations$/)) return "Invitation sent.";
   if (verb === "DELETE" && matches(/\/invitations\/[^/]+$/)) return "Invitation revoked.";
   if (matches(/\/memberships\/[^/]+\/role$/)) return "Member role updated.";
+  if (matches(/\/memberships\/[^/]+\/locations$/)) return "Member location access updated.";
   if (verb === "DELETE" && matches(/\/memberships\/[^/]+$/)) return "Member removed from the workspace.";
   if (matches(/\/memberships\/[^/]+\/ownership-transfers$/)) return "Workspace ownership transferred.";
   if (verb === "DELETE" && matches(/\/membership$/)) return "You left the workspace.";

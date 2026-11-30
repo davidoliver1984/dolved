@@ -129,10 +129,15 @@ export function AppShell({ canOperatePlatform, children, user, workspaces }: App
     if (!workspaceId) {
       return;
     }
-    void listConversations(workspaceId)
+    const refresh = () => void listConversations(workspaceId)
       .then((items) => active && setConversations(items))
       .catch(() => active && setConversations([]));
-    return () => { active = false; };
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<{ workspaceId?: string }>).detail?.workspaceId === workspaceId) refresh();
+    };
+    refresh();
+    window.addEventListener("dolved:conversations-changed", changed);
+    return () => { active = false; window.removeEventListener("dolved:conversations-changed", changed); };
   }, [workspaceId]);
 
   useEffect(() => {
@@ -182,10 +187,10 @@ export function AppShell({ canOperatePlatform, children, user, workspaces }: App
         <MessageSquarePlus aria-hidden="true" className="size-5 shrink-0 text-current" />
         {sidebarLabel("New conversation")}
       </Link>
-      <Link aria-current={isDocuments ? "page" : undefined} className={activeClass(isDocuments)} href={`/app/workspaces/${workspaceId}/documents`} onClick={closeMobileNavigation}>
+      {workspace?.role !== "member" ? <Link aria-current={isDocuments ? "page" : undefined} className={activeClass(isDocuments)} href={`/app/workspaces/${workspaceId}/documents`} onClick={closeMobileNavigation}>
         <FileText aria-hidden="true" className="size-5 shrink-0" />
         {sidebarLabel("Documents")}
-      </Link>
+      </Link> : null}
       {workspace?.role !== "member" ? (
         <Link aria-current={isAdministration ? "page" : undefined} className={activeClass(isAdministration)} href={`/app/workspaces/${workspaceId}/administration`} onClick={closeMobileNavigation}>
           <Settings2 aria-hidden="true" className="size-5 shrink-0" />
@@ -207,7 +212,7 @@ export function AppShell({ canOperatePlatform, children, user, workspaces }: App
         <Link className="mt-2 px-3 py-2 text-sm text-foreground-muted underline-offset-4 hover:text-foreground hover:underline" href="/app" onClick={closeMobileNavigation}>Back to chat</Link>
       </nav>
     </div>
-  ) : isDocuments && workspaceId ? (
+  ) : isDocuments && workspaceId && workspace?.role !== "member" ? (
     <div className={cn("min-h-0 flex-1 overflow-x-hidden overflow-y-auto border-t border-sidebar-border pt-4", collapsed && "lg:hidden")}>
       <p className="px-3 text-xs font-bold uppercase tracking-[0.14em] text-foreground-faint">Knowledge library</p>
       <nav aria-label="Knowledge library" className="mt-2 grid gap-1">
@@ -215,8 +220,8 @@ export function AppShell({ canOperatePlatform, children, user, workspaces }: App
         <Link aria-current={activeDocumentsDestination === "imports" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "imports")} href={`/app/workspaces/${workspaceId}/documents/imports`} onClick={closeMobileNavigation}><FileUp aria-hidden="true" className="size-4" /><span>Import documents</span></Link>
         <Link aria-current={activeDocumentsDestination === "scheduled" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "scheduled")} href={`/app/workspaces/${workspaceId}/documents/scheduled`} onClick={closeMobileNavigation}><CalendarClock aria-hidden="true" className="size-4" /><span>Scheduled</span></Link>
         <Link aria-current={activeDocumentsDestination === "attention" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "attention")} href={`/app/workspaces/${workspaceId}/documents/attention`} onClick={closeMobileNavigation}><CircleAlert aria-hidden="true" className="size-4" /><span>Needs attention</span></Link>
-        {workspace?.role !== "member" ? <Link aria-current={activeDocumentsDestination === "bulk" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "bulk")} href={`/app/workspaces/${workspaceId}/documents/bulk`} onClick={closeMobileNavigation}><ListChecks aria-hidden="true" className="size-4" /><span>Bulk history</span></Link> : null}
-        {workspace?.role !== "member" ? <Link aria-current={activeDocumentsDestination === "deleted" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "deleted")} href={`/app/workspaces/${workspaceId}/documents/deleted`} onClick={closeMobileNavigation}><Archive aria-hidden="true" className="size-4" /><span>Deleted history</span></Link> : null}
+        <Link aria-current={activeDocumentsDestination === "bulk" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "bulk")} href={`/app/workspaces/${workspaceId}/documents/bulk`} onClick={closeMobileNavigation}><ListChecks aria-hidden="true" className="size-4" /><span>Bulk history</span></Link>
+        <Link aria-current={activeDocumentsDestination === "deleted" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "deleted")} href={`/app/workspaces/${workspaceId}/documents/deleted`} onClick={closeMobileNavigation}><Archive aria-hidden="true" className="size-4" /><span>Deleted history</span></Link>
         <Link aria-current={activeDocumentsDestination === "categories" ? "page" : undefined} className={activeClass(activeDocumentsDestination === "categories")} href={`/app/workspaces/${workspaceId}/documents/settings/categories`} onClick={closeMobileNavigation}><Settings2 aria-hidden="true" className="size-4" /><span>Categories</span></Link>
         <Link className="mt-2 px-3 py-2 text-sm text-foreground-muted underline-offset-4 hover:text-foreground hover:underline" href={`/app/workspaces/${workspaceId}`} onClick={closeMobileNavigation}>Back to chat</Link>
       </nav>

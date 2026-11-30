@@ -130,6 +130,7 @@ describe("AppShell", () => {
     );
 
     expect(screen.queryByRole("link", { name: "Administration" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Platform administration" })).toBeNull();
     pathnameState.value = "/app/workspaces/workspace-1/documents";
     cleanup();
@@ -143,6 +144,7 @@ describe("AppShell", () => {
       </AppShell>,
     );
     expect(screen.queryByRole("link", { name: "Deleted history" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Knowledge library" })).toBeNull();
   });
 
   it("marks route-backed administration navigation active", () => {

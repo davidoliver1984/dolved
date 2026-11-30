@@ -30,6 +30,7 @@ use App\Telemetry\OperationTracer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -48,8 +49,46 @@ class WorkspaceAdministrationController extends Controller
         $request->attributes->set('workspace_role', $role->value);
 
         return WorkspaceMembershipResource::collection(
-            $workspace->memberships()->with(['user', 'workspace'])->orderByRaw("CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END")->orderBy('id')->paginate(50),
+            $workspace->memberships()->with(['user', 'workspace', 'assignedLocations'])->orderByRaw("CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END")->orderBy('id')->paginate(50),
         );
+    }
+
+    public function updateLocations(
+        Request $request,
+        string $workspacePublicId,
+        string $membershipPublicId,
+        FindWorkspaceForUser $workspaces,
+    ): JsonResponse {
+        [$workspace, $actorRole] = $this->administrableWorkspace($request, $workspacePublicId, $workspaces);
+        $validated = $request->validate([
+            'location_public_ids' => ['required', 'array', 'max:100'],
+            'location_public_ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
+        $membership = $workspace->memberships()
+            ->with(['user', 'workspace', 'assignedLocations'])
+            ->where('public_id', $membershipPublicId)
+            ->firstOrFail();
+        abort_unless($membership->role === WorkspaceRole::Member, 422, 'Location access applies to ordinary members only.');
+
+        $locationIds = $workspace->organisationalLocations()
+            ->whereNull('retired_at')
+            ->whereIn('public_id', $validated['location_public_ids'])
+            ->pluck('id');
+        abort_unless($locationIds->count() === count($validated['location_public_ids']), 422, 'One or more locations are unavailable.');
+
+        DB::transaction(function () use ($membership, $locationIds, $workspace): void {
+            $membership->assignedLocations()->syncWithPivotValues(
+                $locationIds->all(),
+                ['workspace_id' => $workspace->id],
+            );
+        });
+        $request->attributes->set('workspace_role', $actorRole->value);
+
+        return response()->json(['data' => [
+            'membership' => (new WorkspaceMembershipResource(
+                $membership->refresh()->load(['user', 'workspace', 'assignedLocations']),
+            ))->resolve($request),
+        ]]);
     }
 
     public function invitations(Request $request, string $workspacePublicId, FindWorkspaceForUser $workspaces): AnonymousResourceCollection

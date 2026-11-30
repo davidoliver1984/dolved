@@ -30,6 +30,7 @@ class DocumentAdministrationController extends Controller
         /** @var User $user */
         $user = $request->user();
         $workspace = $workspaces->handle($user, $workspacePublicId)->workspace;
+        Gate::authorize('viewAdministration', $workspace);
         $values = $request->validated();
         $query = $workspace->documents()
             ->with(['createdBy', 'latestIngestionAttempt', 'deletionOperation', 'difyBindings', 'activeExtractionProjectionGeneration'])

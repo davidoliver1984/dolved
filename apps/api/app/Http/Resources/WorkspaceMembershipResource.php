@@ -23,6 +23,11 @@ class WorkspaceMembershipResource extends JsonResource
             ],
             'role' => $this->role->value,
             'joined_at' => $this->joined_at?->toIso8601String(),
+            'locations' => $this->whenLoaded('assignedLocations', fn () => $this->assignedLocations
+                ->map(fn ($location): array => [
+                    'public_id' => $location->public_id,
+                    'name' => $location->name,
+                ])->values()->all()),
             'capabilities' => [
                 'change_role' => $actorRole === WorkspaceRole::Owner->value
                     && $this->role !== WorkspaceRole::Owner,
@@ -33,6 +38,8 @@ class WorkspaceMembershipResource extends JsonResource
                 },
                 'transfer_ownership' => $actorRole === WorkspaceRole::Owner->value
                     && $this->role !== WorkspaceRole::Owner,
+                'manage_locations' => in_array($actorRole, [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value], true)
+                    && $this->role === WorkspaceRole::Member,
             ],
         ];
     }

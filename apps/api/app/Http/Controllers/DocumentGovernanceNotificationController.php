@@ -16,6 +16,7 @@ use App\Support\Documents\RenderDocumentGovernanceNotification;
 use App\Support\Documents\ResolveDocumentGovernanceNotificationRoute;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 final class DocumentGovernanceNotificationController extends Controller
 {
@@ -74,6 +75,7 @@ final class DocumentGovernanceNotificationController extends Controller
         $user = $request->user();
         $membership = $workspaces->handle($user, $workspacePublicId);
         $workspace = $membership->workspace;
+        Gate::authorize('viewAdministration', $workspace);
         $canGovern = in_array($membership->role, [WorkspaceRole::Owner, WorkspaceRole::Admin], true);
         $importCounts = $imports->handle($workspace);
         $reviewCounts = $reviews->handle($workspace);

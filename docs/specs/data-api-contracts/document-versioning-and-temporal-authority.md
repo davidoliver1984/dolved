@@ -549,8 +549,12 @@ hierarchy.
   separately: applicability is eligibility metadata (a business rule about
   where a document is relevant), never security metadata (a hard access
   boundary). A user's authorisation to see content associated with a given
-  location is a separate fact, resolved by `AuthorisedKnowledgeScope`
-  (Laravel's existing authorisation model, ADR 0006), not by this model.
+  location is a separate fact. For an ordinary member it is resolved from
+  the active locations assigned to their `WorkspaceMembership`; owners and
+  administrators retain workspace-wide knowledge access. A universal
+  document remains available to every active workspace member. This access
+  check is enforced before retrieval and on direct source access, not by
+  trusting a client-supplied location identifier.
 
 **Applicability is recorded per version, as an immutable snapshot — not as
 mutable state on the family.** A version's own content, structure and

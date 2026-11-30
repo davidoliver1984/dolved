@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { apiFetch, firstError } from "@/lib/api";
 
-export function ResendVerificationButton() {
+export function ResendVerificationButton({ invitationToken }: Readonly<{ invitationToken?: string }>) {
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -21,6 +21,7 @@ export function ResendVerificationButton() {
           try {
             await apiFetch("/api/auth/email/verification-notification", {
               method: "POST",
+              body: invitationToken ? JSON.stringify({ invitation_token: invitationToken }) : undefined,
             });
             setStatus("A fresh verification email is on its way.");
           } catch (error) {

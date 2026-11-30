@@ -4,7 +4,8 @@ import { userWorkspace, workspaceGovernanceActionableWork } from "@/lib/server-a
 
 export default async function DocumentsAttentionPage({ params }: Readonly<{ params: Promise<{ workspacePublicId: string }> }>) {
   const { workspacePublicId } = await params;
-  if (!(await userWorkspace(workspacePublicId))) notFound();
+  const workspace = await userWorkspace(workspacePublicId);
+  if (!workspace || workspace.role === "member") notFound();
   const work = await workspaceGovernanceActionableWork(workspacePublicId);
   return <GovernanceActionableWork data={work} workspacePublicId={workspacePublicId} />;
 }

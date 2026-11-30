@@ -8,6 +8,7 @@ import type {
   DocumentFamilyPage,
   DocumentMetadata,
   DocumentVersionHistory,
+  EffectiveBranding,
   GovernanceActionableWork,
   PlatformOperationsSnapshot,
   PlatformTenant,
@@ -216,6 +217,13 @@ export async function validPendingInvitation(token: string): Promise<boolean> {
   return response.ok;
 }
 
+export async function pendingInvitationBranding(token: string): Promise<EffectiveBranding | null> {
+  if (!/^[A-Za-z0-9_-]{32,512}$/.test(token)) return null;
+  const response = await serverFetch(`/api/branding/invitations/${encodeURIComponent(token)}`);
+  if (!response.ok) return null;
+  return ((await response.json()) as { data: EffectiveBranding }).data;
+}
+
 export async function userWorkspaces(): Promise<Workspace[]> {
   const response = await serverFetch("/api/workspaces");
 
@@ -259,6 +267,13 @@ export async function workspaceStarterQuestions(workspacePublicId: string): Prom
   const response = await serverFetch(`/api/workspaces/${encodeURIComponent(workspacePublicId)}/starter-questions`);
   if (!response.ok) throw new Error("Starter questions are unavailable.");
   const payload = (await response.json()) as { data: StarterQuestion[] };
+  return payload.data;
+}
+
+export async function workspaceChatLocations(workspacePublicId: string): Promise<Array<{ public_id: string; name: string }>> {
+  const response = await serverFetch(`/api/workspaces/${encodeURIComponent(workspacePublicId)}/chat-locations`);
+  if (!response.ok) throw new Error("Question locations are unavailable.");
+  const payload = (await response.json()) as { data: Array<{ public_id: string; name: string }> };
   return payload.data;
 }
 

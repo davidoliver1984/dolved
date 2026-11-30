@@ -13,10 +13,12 @@ use App\Models\Workspace;
 use App\Models\WorkspaceBrandingAsset;
 use App\Models\WorkspaceBrandingRevision;
 use App\Models\WorkspaceInvitation;
+use App\Notifications\BrandedVerifyEmail;
 use App\Services\Branding\WorkspaceBranding;
 use App\Services\Documents\DolvedGovernanceEmailBrandingResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -115,6 +117,15 @@ final class WorkspaceBrandingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.configuration.display_name', 'Alderbridge Care');
         $this->getJson('/api/branding/invitations/'.str_repeat('b', 64))->assertNotFound();
+
+        Notification::fake();
+        $invitee = User::factory()->unverified()->create(['email' => 'invitee@example.test']);
+        $this->actingAs($invitee)->postJson('/api/auth/email/verification-notification', [
+            'invitation_token' => $token,
+        ])->assertAccepted();
+        Notification::assertSentTo($invitee, BrandedVerifyEmail::class, function (BrandedVerifyEmail $notification) use ($invitee): bool {
+            return $notification->toMail($invitee)->subject === 'Verify your email address for Alderbridge Care';
+        });
 
         $this->actingAs($administrator)->putJson(
             "/api/platform/tenants/{$workspace->public_id}/branding/mode",

@@ -23,7 +23,7 @@ final class WorkspaceKnowledgeReadinessController extends Controller
         $workspace = $workspaces->handle($user, $workspacePublicId)->workspace;
 
         return response()->json(['data' => [
-            'searchable_document_count' => $readiness->count($workspace),
+            'searchable_document_count' => $readiness->count($workspace, $user),
         ]]);
     }
 
@@ -37,6 +37,6 @@ final class WorkspaceKnowledgeReadinessController extends Controller
         $user = $request->user();
         $workspace = $workspaces->handle($user, $workspacePublicId)->workspace;
 
-        return response()->json(['data' => $readiness->starterQuestions($workspace)]);
+        return response()->json(['data' => $readiness->starterQuestions($workspace, $user)]);
     }
 }

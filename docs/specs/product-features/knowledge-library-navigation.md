@@ -46,10 +46,8 @@ already exists and is reusable; `GetWorkspaceUsage.php`, read in full,
 counts every technical-status-active document (including `DRAFT`-
 governance and `failed`) with no governance or applicability filtering and
 also returns cost/token data, so it cannot back a member-safe searchable
-count; `WorkspaceMembership` carries no location field, and [retrieval planning and eligibility contract](../data-api-contracts/retrieval-planning-eligibility-and-retriever.md)'s own
-resolution flow states that an undirected query applies no location
-narrowing at all — there is no per-member location-assignment concept
-anywhere in the accepted architecture. This revision responds to Codex's
+count. Membership location access is an authorisation boundary kept
+separate from document applicability. This revision responds to Codex's
 `TIER_2_BLOCKED_PENDING_CORRECTION` finding that the previous drafts left
 several load-bearing contracts (the library row's exact field sources, the
 `SavedView` schema, comparison's family-membership validation, and the
@@ -702,12 +700,15 @@ Rejected outright — a comparison spanning two unrelated families would not
 be "comparing versions of a document," and risks leaking one family's
 existence/content into a UI surface scoped to another.
 
-### Narrowing the searchable-document count to a per-member "assigned
-### location" scope
+### Narrowing member knowledge access to assigned locations
 
-Rejected on verification: no accepted ADR or schema defines a per-user
-location assignment, and [retrieval planning and eligibility contract](../data-api-contracts/retrieval-planning-eligibility-and-retriever.md) itself applies no location narrowing to
-an undirected question. The corrected count mirrors that exactly.
+People & Roles records the active locations
+an ordinary member may use. Organisation-wide material remains available
+to every member. A selected location retrieves organisation-wide material
+plus material for that exact assigned location; the server rejects any
+unassigned or retired location before retrieval. Owner and administrator
+access remains workspace-wide. Searchable counts shown to a member must
+use the same effective scope rather than the workspace-wide library count.
 
 ### Generating starter questions with an LLM call
 

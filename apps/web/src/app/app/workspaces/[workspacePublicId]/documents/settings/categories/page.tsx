@@ -5,8 +5,8 @@ import { initialDocumentMetadata, userWorkspace } from "@/lib/server-api";
 export default async function DocumentCategoriesPage({ params }: Readonly<{ params: Promise<{ workspacePublicId: string }> }>) {
   const { workspacePublicId } = await params;
   const workspace = await userWorkspace(workspacePublicId);
-  if (!workspace) notFound();
+  if (!workspace || workspace.role === "member") notFound();
   const metadata = await initialDocumentMetadata(workspacePublicId);
 
-  return <CategorySettings canManage={workspace.role !== "member"} initialCategories={metadata.categories} workspacePublicId={workspacePublicId} />;
+  return <CategorySettings canManage initialCategories={metadata.categories} workspacePublicId={workspacePublicId} />;
 }

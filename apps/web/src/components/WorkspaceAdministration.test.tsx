@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceAdministration } from "@/components/WorkspaceAdministration";
 import * as api from "@/lib/api";
 import type { WorkspaceAdministrationSnapshot } from "@/lib/api";
@@ -22,8 +22,9 @@ const snapshot: WorkspaceAdministrationSnapshot = {
       public_id: "member-membership",
       user: { name: "Workspace Member", email: "member@example.test" },
       role: "member",
+      locations: [],
       joined_at: "2026-08-19T10:00:00Z",
-      capabilities: { change_role: true, remove: true, transfer_ownership: true },
+      capabilities: { change_role: true, remove: true, transfer_ownership: true, manage_locations: true },
     },
   ],
   invitations: [
@@ -40,12 +41,17 @@ const snapshot: WorkspaceAdministrationSnapshot = {
 };
 
 describe("WorkspaceAdministration", () => {
+  beforeEach(() => {
+    vi.spyOn(api, "workspaceLocations").mockResolvedValue([]);
+  });
+
   it("renders only server-authorized owner controls", () => {
     render(<WorkspaceAdministration actorRole="owner" initialSnapshot={snapshot} view="people" workspaceId="workspace" />);
 
     expect(screen.getByRole("button", { name: "Make admin" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Transfer ownership" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
+    expect(screen.getByText(/organisation-wide only/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Leave workspace" })).toBeNull();
   });
 

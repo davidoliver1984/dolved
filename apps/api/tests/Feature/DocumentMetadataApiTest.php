@@ -21,7 +21,7 @@ final class DocumentMetadataApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_members_can_read_workspace_metadata_but_only_administrators_can_mutate_it(): void
+    public function test_document_metadata_is_restricted_to_administrators(): void
     {
         [$owner, $workspace] = $this->ownerWorkspace();
         $member = User::factory()->create();
@@ -32,15 +32,17 @@ final class DocumentMetadataApiTest extends TestCase
 
         $this->actingAs($member)
             ->getJson($this->metadataUrl($workspace))
-            ->assertOk()
-            ->assertJsonPath('data.categories.0.public_id', $category->public_id)
-            ->assertJsonPath('data.tags.0.public_id', $tag->public_id);
+            ->assertForbidden();
 
         $this->actingAs($member)
             ->getJson($this->familyUrl($workspace, $family))
+            ->assertForbidden();
+
+        $this->actingAs($owner)
+            ->getJson($this->metadataUrl($workspace))
             ->assertOk()
-            ->assertJsonPath('data.capabilities.edit', false)
-            ->assertJsonPath('data.edit_options', null);
+            ->assertJsonPath('data.categories.0.public_id', $category->public_id)
+            ->assertJsonPath('data.tags.0.public_id', $tag->public_id);
 
         $this->actingAs($owner)
             ->getJson($this->familyUrl($workspace, $family))

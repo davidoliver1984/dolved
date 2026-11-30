@@ -103,4 +103,13 @@ class OrganisationalLocation extends Model
             'document_family_id',
         )->withPivot('workspace_id')->withTimestamps();
     }
+
+    /** @return BelongsToMany<WorkspaceMembership, $this> */
+    public function assignedMemberships(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            WorkspaceMembership::class,
+            'workspace_membership_locations',
+        )->withPivot('workspace_id')->withTimestamps();
+    }
 }

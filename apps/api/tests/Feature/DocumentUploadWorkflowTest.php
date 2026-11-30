@@ -22,27 +22,23 @@ class DocumentUploadWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_authenticated_member_can_read_upload_configuration(): void
+    public function test_ordinary_member_cannot_read_upload_configuration(): void
     {
-        [$user, $workspace] = $this->memberWorkspace();
+        [$user, $workspace] = $this->memberWorkspace(WorkspaceRole::Member);
 
         $this->actingAs($user)
             ->getJson($this->configurationUrl($workspace))
-            ->assertOk()
-            ->assertJsonPath('data.max_upload_bytes', 25 * 1024 * 1024)
-            ->assertJsonPath('data.upload_concurrency', 3)
-            ->assertJsonPath('data.formats.pdf.0', 'application/pdf')
-            ->assertJsonMissingPath('data.storage_disk');
+            ->assertForbidden();
     }
 
-    public function test_every_active_workspace_role_can_initialise_an_upload(): void
+    public function test_workspace_administrators_can_initialise_an_upload(): void
     {
         $storage = $this->mock(DocumentObjectStorage::class);
         $storage->shouldReceive('createUploadRequest')
-            ->times(3)
+            ->times(2)
             ->andReturn($this->signedUpload());
 
-        foreach (WorkspaceRole::cases() as $role) {
+        foreach ([WorkspaceRole::Owner, WorkspaceRole::Admin] as $role) {
             [$user, $workspace] = $this->memberWorkspace($role);
 
             $this->actingAs($user)
@@ -442,7 +438,7 @@ class DocumentUploadWorkflowTest extends TestCase
      * @return array{User, Workspace}
      */
     private function memberWorkspace(
-        WorkspaceRole $role = WorkspaceRole::Member,
+        WorkspaceRole $role = WorkspaceRole::Admin,
     ): array {
         $user = User::factory()->create();
 
