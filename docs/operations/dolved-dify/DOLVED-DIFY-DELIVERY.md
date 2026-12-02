@@ -951,3 +951,44 @@ The live production dataset read-back showed 15 enabled documents / 270 complete
 searchable segments, reflecting four documents already added by the user before this
 deployment. No ingestion, retrieval, generation or provider call was made during the
 deployment, and Dify workflow, model and retrieval configuration were untouched.
+
+### Explicit multi-document review completion — 2 December 2026
+
+Main revision `f843f9fbecbe616b091d1650d35150f68b264295` was deployed through the
+normal production Compose workflow. Import review now keeps a stable document queue after
+each saved decision, restores saved values when an administrator reviews a document again,
+and allows previous/next navigation throughout the review. After every document has a saved
+decision, the interface presents an explicit `All documents reviewed` state. Documents are
+promoted for indexing only when the administrator chooses `Finish review and add documents`.
+
+Focused verification passed all 13 import-workflow UI tests and 8 API tests / 64 assertions,
+plus TypeScript, ESLint, Pint and diff checks. A broader storage-dependent API run reached
+three cases that require an S3 bucket and region not present in the isolated test container;
+the focused changed-path suite passed and the production storage preflight completed before
+rollout.
+
+The API, worker and scheduler use `dolved-api:f843f9f`, image ID
+`sha256:8206658dbe0bd90cc42a4d3bb39d6938a4b78ebf95cb4b6531da8f39eb34d361`.
+The web uses `dolved-web:f843f9f`, image ID
+`sha256:2b406a6de2dedd571ac69618f7b7f1ff6314f8ccbfd61a98d26476984cffe199`.
+All four application containers carry the exact OCI revision and are running without an
+OOM flag or restart. Migration and storage-init exited successfully. Public web and API
+HTTPS checks returned 200, the storage boundary returned 403, and the private backplane
+contained only Dify nginx plus the Dolved API and worker. Dolved-to-Dify private reachability
+passed. Dify nginx remained loopback-bound and the plugin daemon published no host port.
+Famvam remained at 13 running containers and its public endpoint returned 200.
+
+The restricted pre-deployment backup is
+`/srv/dolved-pilot/backups/20261202-import-review-completion-predeploy`. It contains fresh
+Dolved and Dify logical database dumps, the Dolved object-store volume, protected environment
+configuration, the previous Compose definition and prior application-container identities.
+Every checksum entry verified; the checksum-manifest SHA-256 is
+`92b4072b8490021f4e1ee0b8e976c189d06a7735ffb160935289d36e8541626f`.
+
+The static provider-free preflight passed. The general live verifier's runtime loop was
+stopped on the retained Dify API `OOMKilled=true` history flag from the known memory-limit
+incident; bounded direct checks then verified the new application revision, health,
+completed jobs, HTTPS boundaries, exact backplane and neighbouring-service counts. The
+retained Dify API remained healthy with zero restarts and its original start time. No
+retrieval, generation or provider call was made; Dify workflow, model, retrieval settings
+and corpus were untouched.
