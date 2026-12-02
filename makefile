@@ -30,6 +30,7 @@ TAIL ?= 100
 	evaluation-cal-exp-0003-runtime evaluation-cal-exp-0003-run evaluation-cal-exp-0003-replay \
 	evaluation-live-hybrid \
 	evaluation-report evaluation-index \
+	legacy-rag-validate legacy-rag-prepare legacy-rag-render legacy-rag-rehearse legacy-rag-test \
 	shell-web shell-api shell-ai shell-db shell-aws
 
 help:
@@ -86,6 +87,11 @@ help:
 		'  make evaluation-live-hybrid  Run the opt-in live hybrid retrieval evaluation' \
 		'  make evaluation-report RUN=<id>  Regenerate one persisted evaluation report' \
 		'  make evaluation-index  Regenerate the persisted experiment index' \
+		'  make legacy-rag-validate  Verify the frozen custom-RAG manifest and local assets' \
+		'  make legacy-rag-prepare  Prepare the detached frozen custom-RAG worktree' \
+		'  make legacy-rag-render  Verify the provider-free isolated recovery configuration' \
+		'  make legacy-rag-rehearse  Start, health-check and stop the bounded legacy read path' \
+		'  make legacy-rag-test  Test the custom-RAG restoration kit without starting services' \
 		'  make reset           Delete local volumes and bootstrap again' \
 		'' \
 		'Quality' \
@@ -199,6 +205,21 @@ test-e2e-clean:
 
 test-splade-integration:
 	$(EXEC) ai uv run pytest tests/integration/test_real_splade.py -q
+
+legacy-rag-validate:
+	./scripts/recovery/legacy_custom_rag.sh verify-assets
+
+legacy-rag-prepare:
+	./scripts/recovery/legacy_custom_rag.sh prepare
+
+legacy-rag-render:
+	./scripts/recovery/legacy_custom_rag.sh render
+
+legacy-rag-rehearse:
+	LEGACY_RAG_ALLOW_START=1 ./scripts/recovery/legacy_custom_rag.sh rehearse
+
+legacy-rag-test:
+	./scripts/recovery/test_legacy_custom_rag.sh
 
 bootstrap:
 	@test -f .env || { cp .env.example .env; printf '%s\n' 'Created .env from .env.example'; }

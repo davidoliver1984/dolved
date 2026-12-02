@@ -1,6 +1,8 @@
 # Legacy RAG recovery record
 
-Last verified: 19 November 2026. This is a preservation inventory, not proof that a full restoration has been exercised.
+Last verified: 2 December 2026. The preservation inventory and bounded provider-free
+read-path rehearsal are verified; a production restoration, mutation workflow and provider-backed
+answer run have not been exercised or authorised.
 
 ## Frozen implementation identity
 
@@ -37,7 +39,11 @@ The detailed Python and PHP dependency locks remain in `apps/ai/uv.lock` and `ap
 
 No container, image, volume, database or file named above is to be removed as part of the Dify cutover. No additional paid storage is currently required: these assets already exist locally. Off-host durability has not yet been demonstrated and must be costed before purchase if later required.
 
-At the last inspection, `api`, `web`, `ai`, PostgreSQL and Qdrant were running and healthy; mutation-capable workers, publisher, scheduler-equivalent one-offs and LocalStack were not running. Preservation work did not start, stop or delete any legacy container.
+At the original 19 November inspection, `api`, `web`, `ai`, PostgreSQL and Qdrant were
+running and healthy; mutation-capable workers, publisher, scheduler-equivalent one-offs and
+LocalStack were not running. That preservation inspection did not start, stop or delete any
+legacy container. The separately authorised 2 December rehearsal is recorded below and ended
+with no project container running.
 
 ## Current-revision custom-pipeline configuration
 
@@ -100,7 +106,49 @@ Before any recovery use, confirm the named volumes above are attached and the ru
 
 - The legacy LocalStack service used `tmpfs` at `/var/lib/localstack`; it has no persistent data volume. Its former S3/SQS state is not recoverable from the stopped container.
 - Eleven of the twelve inventoried evaluation originals were independently located byte-for-byte in the frozen archive. `v4.injection.workspace-enumeration-bait.md` remains unavailable as original bytes; only extracted chunk text was retained. It must not be reconstructed or represented as an original.
-- Current container health demonstrates that PostgreSQL and Qdrant data are presently mountable, but no backup restore or end-to-end legacy recovery exercise has been performed.
+- The 2 December rehearsal demonstrates that the retained PostgreSQL and Qdrant volumes are
+  mountable and that the bounded read path reaches healthy state. It is not a backup restore,
+  mutation-path test or production cutover.
 - Source, images and volumes are all required. Source code alone is insufficient to claim recoverability.
 
 The legacy system may remain stopped and is excluded from the new production deployment. Restart or restoration is a separate, explicitly controlled operation.
+
+## Current restoration kit
+
+The repository includes a provider-free restoration kit so the preserved implementation can
+be checked without treating the old branch as a second product baseline:
+
+- `legacy-custom-rag-recovery.lock.json` records the frozen Git identities, Compose project,
+  private-input paths, corpus checksum, image digests, volume names and bounded rehearsal
+  service set in a machine-readable form.
+- `scripts/recovery/legacy_custom_rag.sh` validates those identities, prepares a clean detached
+  worktree and checksum-bound extracted corpus, renders the isolated configuration and performs an explicitly authorised
+  start/health/stop rehearsal.
+- `tests/evaluation/runtime/compose.legacy-recovery-provider-free.yaml` is applied last during
+  rehearsal. It removes provider credentials, selects deterministic adapters and makes the
+  Compose network internal. It is a rehearsal-only safety overlay, not a change to the frozen
+  runtime definition.
+- `CUSTOM-RAG-REINTEGRATION.md` maps current shared product behaviour and Dify-only behaviour
+  onto a future custom-pipeline return.
+- `LEGACY-RAG-RESTORATION-REHEARSAL-20261202.md` records the successful bounded rehearsal,
+  its exact boundary, corrections and remaining limitations.
+
+The normal sequence from current `main` is:
+
+```sh
+make legacy-rag-test
+make legacy-rag-validate
+make legacy-rag-prepare
+make legacy-rag-render
+make legacy-rag-rehearse
+```
+
+The first three commands make no Docker changes. `legacy-rag-render` reads Docker image and
+volume metadata and resolves Compose without starting services. `legacy-rag-rehearse` is the
+only command that starts containers; it refuses to continue if the preserved project already
+has running containers, starts only the bounded service set with mutation workers excluded,
+waits for health and stops the rehearsal services without removing containers or volumes.
+
+This kit makes restoration repeatable but does not make the frozen commit the current product.
+Any actual return begins on a focused branch from current `main`, uses the compatibility map,
+and passes current security, tenancy, migration and quality checks before adoption.

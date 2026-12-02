@@ -41,6 +41,8 @@ See the [ADR index](adr/README.md). ADRs record consequential choices and ration
 - [Invited-pilot acceptance and onboarding checklist](operations/dolved-dify/PILOT-LAUNCH-CHECKLIST-20261126.md)
 - [Dolved–Dify production configuration](operations/dolved-dify/PRODUCTION-DIFY-CONFIG.md)
 - [Legacy custom RAG recovery](operations/dolved-dify/LEGACY-RAG-RECOVERY.md)
+- [Custom-RAG reintegration map](operations/dolved-dify/CUSTOM-RAG-REINTEGRATION.md)
+- [Provider-free custom-RAG restoration rehearsal](operations/dolved-dify/LEGACY-RAG-RESTORATION-REHEARSAL-20261202.md)
 
 The bounded invitation-only pilot is approved under its documented risk and coverage
 boundary. Invitations and onboarding remain separate operational actions. The accepted

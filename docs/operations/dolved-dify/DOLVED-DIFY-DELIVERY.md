@@ -794,3 +794,19 @@ neighbouring-service checks passed. Famvam remained at 13 running containers and
 endpoint returned 200. No Dify configuration, workflow, model, retrieval setting, corpus
 or provider operation changed, and no custom-RAG code or frozen custom-pipeline behaviour
 was modified.
+
+### Preserved custom-RAG restoration rehearsal — 2 December 2026
+
+The separately preserved custom-RAG implementation at commit
+`9e43561cedcf53174d2367fb9c71bfd55a4bab8a` completed a bounded provider-free isolated
+rehearsal. PostgreSQL, Qdrant, deterministic AI, API and web reached healthy state; the
+one-shot database role bootstrap exited successfully; LocalStack and Mailpit ran only as
+internal Compose dependencies. Publisher, ingestion worker, conversation worker and migrator
+remained stopped. The rehearsal then stopped every project container without deleting
+containers or named volumes.
+
+The exact identities, safe commands, limitations and reusable pilot-to-custom-RAG feature map
+are recorded in `LEGACY-RAG-RECOVERY.md`,
+`LEGACY-RAG-RESTORATION-REHEARSAL-20261202.md` and `CUSTOM-RAG-REINTEGRATION.md`. No provider
+call, deployment, production Dify change, corpus mutation or historical-evidence rewrite
+occurred.

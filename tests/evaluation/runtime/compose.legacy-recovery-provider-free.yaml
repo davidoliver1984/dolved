@@ -1,0 +1,81 @@
+services:
+  web:
+    # The historical smoke override recorded a one-off deployment-preflight
+    # source path. Recovery must execute the verified frozen worktree instead.
+    volumes: !override
+      - ./apps/web:/app
+      - web_node_modules:/app/node_modules
+      - web_next:/app/.next
+
+  api:
+    environment:
+      APP_ENV: e2e
+      RETRIEVAL_PLANNER_PROVIDER: deterministic
+      RETRIEVAL_PLANNER_MODEL: catalogue-retrieval-planner
+      RETRIEVAL_PLANNER_API_KEY: ""
+      CONTEXTUALISER_PROVIDER: deterministic
+      CONTEXTUALISER_MODEL: catalogue-contextualiser
+      CONTEXTUALISER_API_KEY: ""
+      GENERATION_PROVIDER: deterministic
+      GENERATION_MODEL: catalogue-grounded-generator
+      GENERATION_OPENAI_API_KEY: ""
+      OPENAI_API_KEY: ""
+      VOYAGE_API_KEY: ""
+      OTEL_SDK_DISABLED: "true"
+
+  ai:
+    environment:
+      ENVIRONMENT: e2e
+      SERVICE_NAME: dolved-legacy-recovery-ai
+      RETRIEVAL_PLANNER_PROVIDER: deterministic
+      RETRIEVAL_PLANNER_MODEL: catalogue-retrieval-planner
+      RETRIEVAL_PLANNER_API_KEY: ""
+      CONTEXTUALISER_PROVIDER: deterministic
+      CONTEXTUALISER_MODEL: catalogue-contextualiser
+      CONTEXTUALISER_API_KEY: ""
+      GENERATION_PROVIDER: deterministic
+      GENERATION_MODEL: catalogue-grounded-generator
+      GENERATION_OPENAI_API_KEY: ""
+      EMBEDDING_PROVIDER: deterministic
+      SPARSE_EMBEDDING_PROVIDER: deterministic
+      RERANKER_PROVIDER: deterministic
+      OPENAI_API_KEY: ""
+      VOYAGE_API_KEY: ""
+      OTEL_SDK_DISABLED: "true"
+
+  conversation-worker:
+    environment:
+      APP_ENV: e2e
+      CONTEXTUALISER_PROVIDER: deterministic
+      CONTEXTUALISER_MODEL: catalogue-contextualiser
+      CONTEXTUALISER_API_KEY: ""
+      GENERATION_PROVIDER: deterministic
+      GENERATION_MODEL: catalogue-grounded-generator
+      GENERATION_OPENAI_API_KEY: ""
+      OPENAI_API_KEY: ""
+      VOYAGE_API_KEY: ""
+      OTEL_SDK_DISABLED: "true"
+
+  worker:
+    environment:
+      ENVIRONMENT: e2e
+      SERVICE_NAME: dolved-legacy-recovery-worker
+      RETRIEVAL_PLANNER_PROVIDER: deterministic
+      RETRIEVAL_PLANNER_MODEL: catalogue-retrieval-planner
+      RETRIEVAL_PLANNER_API_KEY: ""
+      CONTEXTUALISER_PROVIDER: deterministic
+      CONTEXTUALISER_MODEL: catalogue-contextualiser
+      CONTEXTUALISER_API_KEY: ""
+      GENERATION_PROVIDER: deterministic
+      GENERATION_MODEL: catalogue-grounded-generator
+      GENERATION_OPENAI_API_KEY: ""
+      EMBEDDING_PROVIDER: deterministic
+      SPARSE_EMBEDDING_PROVIDER: deterministic
+      RERANKER_PROVIDER: deterministic
+      OPENAI_API_KEY: ""
+      VOYAGE_API_KEY: ""
+      OTEL_SDK_DISABLED: "true"
+
+networks:
+  default:
+    internal: true

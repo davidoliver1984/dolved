@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "identity": {
+    "frozen_commit": "9e43561cedcf53174d2367fb9c71bfd55a4bab8a",
+    "compose_project": "dolved-r28-s03",
+    "preservation_tag": {
+      "name": "legacy-custom-rag-pre-dify-20261120",
+      "commit": "9e43561cedcf53174d2367fb9c71bfd55a4bab8a",
+      "annotated_tag_object": "cdff85a1612ce7407f3e7e9900e9afcef0b53c06"
+    },
+    "pre_relocation_tag": {
+      "name": "pilot-unified-design-20261125",
+      "commit": "b201f34b844a3359b97c422bfc498e0d8cb12437"
+    }
+  },
+  "source": {
+    "recorded_checkout": "/Users/davidoliver/Desktop/RAG-current-policy-pilot",
+    "default_rehearsal_worktree": "/private/tmp/dolved-legacy-rag-recovery-9e43561",
+    "compose_files": [
+      "compose.yaml",
+      "compose.e2e.yaml",
+      "compose.r28-s03.yaml"
+    ],
+    "provider_free_overlay": "tests/evaluation/runtime/compose.legacy-recovery-provider-free.yaml"
+  },
+  "private_inputs": {
+    "environment_file": "/Users/davidoliver/Desktop/RAG/.env.r28-s03",
+    "override_files": [
+      "/Users/davidoliver/.dolved/r28-s03/production.override.json",
+      "/Users/davidoliver/Desktop/dolved-experiments/current-policy-pilot-20261116/sealed-confirmation-02/preparation/smoke.override.json"
+    ]
+  },
+  "corpus": {
+    "relative_path": "tests/evaluation/corpus/dolved-care-v4/v1/checkpoint-19-application-evidence-corrections.tar.gz",
+    "sha256": "6fa6602935efe8379cc2a7de4ba85af17aa8d8827082ae6de8df959f6e19a06e",
+    "default_extracted_root": "/private/tmp/dolved-legacy-rag-corpus-6fa6602",
+    "expected_top_level": "eval-corpus-v4-authoring"
+  },
+  "runtime": {
+    "rehearsal_services": [
+      "postgres",
+      "qdrant",
+      "ai",
+      "api",
+      "web"
+    ],
+    "compose_support_services": [
+      "localstack",
+      "mailpit",
+      "postgres-role-bootstrap"
+    ],
+    "mutation_services_excluded": [
+      "migrator",
+      "publisher",
+      "conversation-worker",
+      "worker"
+    ],
+    "images": [
+      {
+        "role": "api",
+        "digest": "sha256:2831b7678833d675161ab61fea4f3ba1440b62c5f3a7d9c743ca06c84b9dcaa5"
+      },
+      {
+        "role": "ai",
+        "digest": "sha256:3da21b4478c1f0d357f9941d01b8b65e3c008847742b9a57ac87eef18d246468"
+      },
+      {
+        "role": "web",
+        "digest": "sha256:5bc29dea39ef8eb9e0f9bb30d9ab409aac05cac2abb1ec3aad80e5ddc998291b"
+      }
+    ],
+    "volumes": [
+      "dolved-r28-s03_postgres_data",
+      "dolved-r28-s03_qdrant_data",
+      "dolved-r28-s03_api_vendor",
+      "dolved-r28-s03_ai_venv",
+      "dolved-r28-s03_fastembed_cache",
+      "dolved-r28-s03_web_node_modules",
+      "dolved-r28-s03_web_next"
+    ]
+  }
+}
