@@ -1030,3 +1030,44 @@ retained Dify API remained healthy with zero restarts and its original start tim
 historical `OOMKilled=true` flag is unchanged. No ingestion, retrieval, generation or
 provider call was made. Dify workflow, model, retrieval settings and corpus were untouched,
 and Famvam was not changed.
+
+### Applicability successor correction and useful date error — 2 December 2026
+
+Main revision `c90defdd984dbc3aef076cd546cc62924a7a4822` was deployed through the
+normal immutable-release production Compose workflow. Applicability-only successors now
+remain in the correct uploaded state when Dify is the configured processing driver, so the
+approval path can dispatch the existing Dify synchronisation normally. An invalid successor
+date now returns a specific validation message using the predecessor's effective date, for
+example `Choose a date after 2 December 2026.`, instead of the generic request failure.
+
+Focused API verification passed the four-assertion date-validation regression and the
+two-assertion Dify successor-state regression. Pint, PHP syntax and diff checks also passed.
+The static provider-free production preflight passed before rollout.
+
+The API, worker and scheduler use `dolved-api:c90defd`, image ID
+`sha256:2945861c7facb92daad57bc0c143c9e57132eafbcd513f670baceecdb923512c`.
+All three containers carry the exact OCI revision, are running with zero restarts and have
+no OOM flag. The unchanged web remains on `dolved-web:918d4e0` and is healthy. Migration and
+storage-init exited successfully. Public web and API HTTPS checks returned 200, the storage
+boundary returned 403, and the private backplane contained only Dify nginx plus the Dolved
+API and worker.
+
+The Riverside test document's approved applicability successor is
+`3a8c5ea4-4865-43b7-bea1-7ae94f9071a0`. A read-only production check confirmed it is indexed
+and approved with only `Riverside House`; its location-specific Dify binding is available
+with five indexed segments. The predecessor remains preserved in the version history and
+its former global Dify binding is disabled.
+
+The restricted pre-deployment backup is
+`/srv/dolved-pilot/backups/20261202-useful-date-error-predeploy`. It contains fresh Dolved
+and Dify logical database dumps, the Dolved object-store volume, protected environment
+configuration, the previous Compose definition and prior application-container identities.
+Every checksum entry verified; the checksum-manifest SHA-256 is
+`5d353175bf0d491f4998756a2d09108d4527ab23b9cfd10ffde7265c07770340`.
+
+The general live verifier's readiness loop was stopped on the retained Dify API
+`OOMKilled=true` history flag from the known earlier memory-limit incident. Bounded direct
+checks confirmed the deployed revision, healthy services, completed one-shot jobs, HTTPS
+boundaries and exact backplane membership. The retained Dify API is healthy with zero
+restarts. Deployment verification made no retrieval, generation or model-provider call;
+Dify workflow, model and retrieval settings were unchanged.
