@@ -225,7 +225,7 @@ final class ImportWorkflowController extends Controller
     /** @return array<string, mixed> */
     private function batch(ImportBatch $batch): array
     {
-        $batch->loadMissing(['items.promotionAttempts.committedDocument', 'items.preflightAttempts']);
+        $batch->loadMissing(['items.currentDecisionSnapshot', 'items.promotionAttempts.committedDocument', 'items.preflightAttempts']);
         $itemsById = $batch->items->keyBy('id');
 
         return [
@@ -252,6 +252,9 @@ final class ImportWorkflowController extends Controller
                     'dismissed_at' => $item->dismissed_at,
                     'dismissal_reason' => $item->dismissal_reason,
                     'decision_ready' => $item->current_decision_snapshot_id !== null,
+                    'decision_definition' => $item->currentDecisionSnapshot === null
+                        ? null
+                        : json_decode($item->currentDecisionSnapshot->canonical_definition, true, flags: JSON_THROW_ON_ERROR),
                     'promotion' => $attempt === null ? null : [
                         'public_id' => $attempt->public_id,
                         'status' => $attempt->status->value,
@@ -296,6 +299,9 @@ final class ImportWorkflowController extends Controller
         $waitingForReview = $active->filter(fn (ImportItem $item): bool => $item->preflight_status === ImportPreflightStatus::Verified
             && $item->current_decision_snapshot_id === null
             && $item->promotionAttempts->isEmpty())->count();
+        $reviewed = $active->filter(fn (ImportItem $item): bool => $item->preflight_status === ImportPreflightStatus::Verified
+            && $item->current_decision_snapshot_id !== null
+            && $item->promotionAttempts->isEmpty())->count();
         $checking = $active->where('preflight_status', ImportPreflightStatus::Pending)->count();
         $processing = max(0, $active->count() - $added - $needsAttention - $waitingForReview - $checking);
 
@@ -304,6 +310,7 @@ final class ImportWorkflowController extends Controller
             $needsAttention > 0 => 'needs_attention',
             $waitingForReview > 0 => 'waiting_for_review',
             $checking > 0 => 'checking',
+            $reviewed > 0 => 'ready_to_finish',
             default => 'indexing',
         };
 
@@ -314,6 +321,7 @@ final class ImportWorkflowController extends Controller
             'skipped' => $skipped,
             'checking' => $checking,
             'waiting_for_review' => $waitingForReview,
+            'reviewed' => $reviewed,
             'processing' => $processing,
             'needs_attention' => $needsAttention,
             'previous_attempts' => $batch->items->count() - $active->count() - $skipped,

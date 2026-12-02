@@ -186,7 +186,7 @@ describe("ImportWorkflow", () => {
     expect(save.hasAttribute("disabled")).toBe(false);
   });
 
-  it("starts indexing automatically after a review is saved", async () => {
+  it("keeps reviewed documents available until the batch review is explicitly finished", async () => {
     const reviewable: ImportBatch = {
       public_id: "batch-auto-index",
       status: "open",
@@ -198,8 +198,24 @@ describe("ImportWorkflow", () => {
         promotion: null, document: null,
       }],
     };
+    const definition = {
+      family: { mode: "new" as const, title: "Medication policy" },
+      metadata: { category_public_id: null, description: "Reviewed description", owner_user_public_id: "owner-1", publisher_label: null, review_due_date: null, source_url: null, tag_public_ids: [] },
+      applicability: { location_public_ids: [] },
+      effective_from: "2026-11-22",
+    };
+    const reviewed: ImportBatch = {
+      ...reviewable,
+      summary: { state: "ready_to_finish", total: 1, added: 0, skipped: 0, checking: 0, waiting_for_review: 0, reviewed: 1, processing: 1, needs_attention: 0, previous_attempts: 0 },
+      items: [{ ...reviewable.items[0], decision_ready: true, match_status: "resolved", decision_definition: definition }],
+    };
+    const indexing: ImportBatch = {
+      ...reviewable,
+      summary: { state: "indexing", total: 1, added: 0, skipped: 0, checking: 0, waiting_for_review: 0, reviewed: 0, processing: 1, needs_attention: 0, previous_attempts: 0 },
+      items: [{ ...reviewed.items[0], promotion: { public_id: "promotion-1", status: "reserved", reason: null } }],
+    };
     listImportBatches.mockResolvedValueOnce([reviewable]);
-    getImportBatch.mockResolvedValue(reviewable);
+    getImportBatch.mockResolvedValueOnce(reviewed).mockResolvedValueOnce(indexing);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
     await openRecentImports();
 
@@ -212,9 +228,16 @@ describe("ImportWorkflow", () => {
     await waitFor(() => expect(decideImport).toHaveBeenCalledWith(
       "workspace-1", "batch-auto-index", "item-auto-index", expect.objectContaining({ family: { mode: "new", title: "Medication policy" } }),
     ));
-    expect(promoteImport).toHaveBeenCalledWith("workspace-1", "batch-auto-index", "item-auto-index");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.queryByRole("button", { name: "Promote to Library" })).toBeNull();
+    expect(promoteImport).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "All documents reviewed" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Review again" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Review again Medication policy.pdf" })).toBeTruthy());
+    expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("Reviewed description");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Finish review and add documents" }));
+    await waitFor(() => expect(promoteImport).toHaveBeenCalledWith("workspace-1", "batch-auto-index", "item-auto-index"));
   });
 
   it("does not silently select a weak family match as a new version", async () => {
@@ -351,7 +374,7 @@ describe("ImportWorkflow", () => {
   it("shows a clear final state with an expandable secure summary", async () => {
     const complete: ImportBatch = {
       public_id: "batch-complete", status: "resolved", retention_expires_at: "2026-12-09T12:00:00Z", created_at: "2026-12-02T12:00:00Z",
-      summary: { state: "complete", total: 2, added: 1, skipped: 1, checking: 0, waiting_for_review: 0, processing: 0, needs_attention: 0, previous_attempts: 0 },
+      summary: { state: "complete", total: 2, added: 1, skipped: 1, checking: 0, waiting_for_review: 0, reviewed: 0, processing: 0, needs_attention: 0, previous_attempts: 0 },
       items: [
         { public_id: "item-added", filename: "Safeguarding.pdf", declared_media_type: "application/pdf", size_bytes: 100, preflight_status: "verified", preflight_rejection_reason: null, match_status: "resolved", decision_ready: true, promotion: { public_id: "promotion-added", status: "committed", reason: null }, document: { public_id: "document-added", status: "indexed", added_at: "2026-12-02T10:30:00Z" } },
         { public_id: "item-skipped", filename: "Duplicate.pdf", declared_media_type: "application/pdf", size_bytes: 100, preflight_status: "verified", preflight_rejection_reason: null, match_status: "pending", dismissed_at: "2026-12-02T10:31:00Z", dismissal_reason: "exact_duplicate", decision_ready: false, promotion: null, document: null },
@@ -381,7 +404,7 @@ describe("ImportWorkflow", () => {
     };
     const updated: ImportBatch = {
       ...initial,
-      items: [{ ...item("item-first", "First.pdf"), decision_ready: true, match_status: "resolved", promotion: { public_id: "promotion-first", status: "reserved", reason: null } }, item("item-second", "Second.pdf")],
+      items: [{ ...item("item-first", "First.pdf"), decision_ready: true, match_status: "resolved" }, item("item-second", "Second.pdf")],
     };
     listImportBatches.mockResolvedValueOnce([initial]);
     getImportBatch.mockResolvedValue(updated);
@@ -404,5 +427,8 @@ describe("ImportWorkflow", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Review Second.pdf" })).toBeTruthy());
     expect(screen.getByText("Reviewing document 2 of 2")).toBeTruthy();
     expect((screen.getByLabelText("Family title") as HTMLInputElement).value).toBe("Second");
+    fireEvent.click(screen.getByRole("button", { name: "Review previous document" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Review again First.pdf" })).toBeTruthy());
+    expect(screen.getByText("Reviewing document 1 of 2")).toBeTruthy();
   });
 });

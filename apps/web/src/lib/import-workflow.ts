@@ -24,16 +24,18 @@ export type ImportItem = {
   dismissed_at?: string | null;
   dismissal_reason?: string | null;
   decision_ready: boolean;
+  decision_definition?: ImportDefinition | null;
   promotion: null | { public_id: string; status: string; reason: string | null };
   document: null | { public_id: string; status: string; added_at?: string };
 };
 export type ImportBatchSummary = {
-  state: "checking" | "waiting_for_review" | "indexing" | "needs_attention" | "complete";
+  state: "checking" | "waiting_for_review" | "ready_to_finish" | "indexing" | "needs_attention" | "complete";
   total: number;
   added: number;
   skipped: number;
   checking: number;
   waiting_for_review: number;
+  reviewed: number;
   processing: number;
   needs_attention: number;
   previous_attempts: number;

@@ -157,6 +157,57 @@ final class ImportWorkflowApiTest extends TestCase
         $this->assertNull(ImportItem::query()->where('public_id', $itemId)->value('replaced_by_import_item_id'));
     }
 
+    public function test_saved_review_remains_visible_and_ready_for_explicit_batch_finish(): void
+    {
+        [$user, $workspace] = $this->memberWorkspace();
+        $storage = $this->mock(ImportStagingStorage::class);
+        $storage->shouldReceive('createUploadRequest')->once()->andReturn([
+            'url' => 'http://object-storage.test/staged',
+            'method' => 'PUT',
+            'headers' => ['Content-Type' => 'application/pdf'],
+            'expires_at' => now()->addMinutes(10)->toIso8601String(),
+        ]);
+        $created = $this->actingAs($user)->postJson($this->importsUrl($workspace), [
+            'files' => [['filename' => 'Medication policy.pdf', 'media_type' => 'application/pdf', 'size_bytes' => 100]],
+        ])->assertCreated();
+        $batchId = $created->json('data.batch.public_id');
+        $itemId = $created->json('data.batch.items.0.public_id');
+        ImportItem::query()->where('public_id', $itemId)->update([
+            'source_checksum_sha256' => str_repeat('d', 64),
+            'media_type' => 'application/pdf',
+            'size_bytes' => 100,
+            'preflight_status' => ImportPreflightStatus::Verified->value,
+        ]);
+        $definition = [
+            'family' => ['mode' => 'new', 'title' => 'Medication policy'],
+            'metadata' => [
+                'category_public_id' => null,
+                'description' => 'Reviewed description',
+                'owner_user_public_id' => $user->public_id,
+                'publisher_label' => null,
+                'review_due_date' => null,
+                'source_url' => null,
+                'tag_public_ids' => [],
+            ],
+            'applicability' => ['location_public_ids' => []],
+            'effective_from' => now()->toDateString(),
+        ];
+
+        $this->actingAs($user)->postJson("{$this->importsUrl($workspace)}/{$batchId}/items/{$itemId}/decision", [
+            'definition' => $definition,
+        ])->assertCreated();
+
+        $this->actingAs($user)->getJson("{$this->importsUrl($workspace)}/{$batchId}")
+            ->assertOk()
+            ->assertJsonPath('data.summary.state', 'ready_to_finish')
+            ->assertJsonPath('data.summary.reviewed', 1)
+            ->assertJsonPath('data.summary.waiting_for_review', 0)
+            ->assertJsonPath('data.items.0.decision_ready', true)
+            ->assertJsonPath('data.items.0.decision_definition.family.title', 'Medication policy')
+            ->assertJsonPath('data.items.0.decision_definition.metadata.description', 'Reviewed description')
+            ->assertJsonPath('data.items.0.promotion', null);
+    }
+
     public function test_exact_duplicate_can_be_removed_from_active_import_idempotently(): void
     {
         [$user, $workspace] = $this->memberWorkspace();
