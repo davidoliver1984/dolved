@@ -846,10 +846,24 @@ revision, migration, completed-service, HTTPS, private-network, port-boundary an
 neighbouring-service checks passed. No retrieval, generation or provider call was made.
 The deployment did not change the Dify workflow, model, retrieval settings or corpus.
 
-The live dataset read-back after deployment showed 14 enabled documents and 264 completed
-searchable segments. This differs from the earlier frozen 11-document / 248-segment
-baseline because three test uploads already existed before the deployment:
-`bulk-import-test-complaints-handling-procedure.docx`,
-`bulk-import-test-infection-prevention-control.pdf`, and
-`bulk-import-test-community-incident-reporting.docx`. They remain intact pending an
-explicitly scoped library cleanup; this deployment did not remove or add library content.
+The live dataset read-back immediately after deployment showed 14 enabled documents and
+264 completed searchable segments. This differed from the earlier frozen 11-document /
+248-segment baseline because three test uploads already existed before the deployment.
+The deployment itself did not remove or add library content.
+
+David subsequently authorised deletion of every document whose source filename began
+`bulk-import-test-`: seven previously withdrawn test documents and the three active test
+uploads. All ten were removed through Dolved's supported deletion lifecycle. All ten
+deletion operations completed with audited Dify-document and stored-object removal, and all
+ten Dify bindings reached `deleted`. The production dataset returned to 11 enabled
+documents and 248 completed searchable segments, with none of the three 2 December remote
+test documents remaining.
+
+The restricted cleanup backup is
+`/srv/dolved-pilot/backups/20261202-bulk-import-test-cleanup`. It contains dumps of the
+Dolved and Dify databases, the Dolved object-store volume and the protected environment
+file. Its checksum-manifest SHA-256 is
+`66262c5dac74af6a58a5be8a477b3b31600f910bf39c90d81cb750ede3c3ad37`, and every
+listed artifact verified before deletion. The Dolved API and worker remained running
+without an OOM flag or restart; Famvam remained at 13 running containers. No retrieval,
+generation or provider call occurred during cleanup.
