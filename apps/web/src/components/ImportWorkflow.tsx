@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, ExternalLink, FileCheck2, FileSearch, FileUp, FolderInput, LoaderCircle, ShieldCheck, UploadCloud, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, ExternalLink, FileCheck2, FileSearch, FileUp, FolderInput, LoaderCircle, ShieldCheck, UploadCloud, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
@@ -106,6 +106,7 @@ export function ImportWorkflow({ workspacePublicId, initialBatchPublicId }: Read
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<ReviewState | null>(null);
+  const [recentImportsOpen, setRecentImportsOpen] = useState(false);
   const reviewViewportRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
@@ -272,7 +273,7 @@ export function ImportWorkflow({ workspacePublicId, initialBatchPublicId }: Read
       </DialogContent>
     </Dialog> : null}
 
-    {batches.length ? <Card><CardHeader><CardTitle>Recent imports</CardTitle><CardDescription>Resume an unfinished import or open its final summary.</CardDescription></CardHeader><CardContent className="grid gap-2">{batches.slice(0, 6).map((candidate) => { const summary = batchSummary(candidate); const complete = summary.state === "complete"; const attention = summary.state === "needs_attention"; return <button className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/60 px-4 text-left transition-colors hover:border-brand/30 hover:bg-surface-raised" key={candidate.public_id} onClick={() => { setBatch(candidate); setReview(null); }} type="button"><span><strong>{summary.total} document{summary.total === 1 ? "" : "s"}</strong><span className="ml-2 text-sm text-foreground-muted">{new Date(candidate.created_at).toLocaleDateString()}</span></span><StatusBadge status={complete ? "success" : attention ? "destructive" : "pending"}>{complete ? "Complete" : attention ? "Needs attention" : "In progress"}</StatusBadge></button>; })}</CardContent></Card> : null}
+    {batches.length ? <Card><button aria-expanded={recentImportsOpen} className="flex w-full items-center justify-between gap-4 rounded-xl p-5 text-left" onClick={() => setRecentImportsOpen((open) => !open)} type="button"><span><CardTitle>Recent imports</CardTitle><CardDescription className="mt-1.5">Resume an unfinished import or open its final summary.</CardDescription></span><ChevronDown aria-hidden="true" className={cn("size-5 shrink-0 text-foreground-muted transition-transform", recentImportsOpen && "rotate-180")} /></button>{recentImportsOpen ? <CardContent className="grid gap-2 border-t border-border pt-5">{batches.slice(0, 6).map((candidate) => { const summary = batchSummary(candidate); const complete = summary.state === "complete"; const attention = summary.state === "needs_attention"; return <button className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/60 px-4 text-left transition-colors hover:border-brand/30 hover:bg-surface-raised" key={candidate.public_id} onClick={() => { setBatch(candidate); setReview(null); }} type="button"><span><strong>{summary.total} document{summary.total === 1 ? "" : "s"}</strong><span className="ml-2 text-sm text-foreground-muted">{new Date(candidate.created_at).toLocaleDateString()}</span></span><StatusBadge status={complete ? "success" : attention ? "destructive" : "pending"}>{complete ? "Complete" : attention ? "Needs attention" : "In progress"}</StatusBadge></button>; })}</CardContent> : null}</Card> : null}
   </div>;
 }
 

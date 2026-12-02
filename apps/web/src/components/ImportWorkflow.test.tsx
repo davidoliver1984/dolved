@@ -52,6 +52,13 @@ vi.mock("@/lib/import-workflow", async () => {
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+async function openRecentImports() {
+  const toggle = await screen.findByRole("button", { name: /Recent imports/ });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+}
+
 describe("ImportWorkflow", () => {
   it("presents the streamlined six-stage flow before upload", async () => {
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
@@ -103,6 +110,7 @@ describe("ImportWorkflow", () => {
       ],
     }]);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /3 documents/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /3 documents/ }));
@@ -129,6 +137,7 @@ describe("ImportWorkflow", () => {
     listImportBatches.mockResolvedValueOnce([conflicted]);
     getImportBatch.mockResolvedValue(conflicted);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
@@ -161,6 +170,7 @@ describe("ImportWorkflow", () => {
     listImportBatches.mockResolvedValueOnce([reviewable]);
     getImportBatch.mockResolvedValue(reviewable);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
@@ -191,6 +201,7 @@ describe("ImportWorkflow", () => {
     listImportBatches.mockResolvedValueOnce([reviewable]);
     getImportBatch.mockResolvedValue(reviewable);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
@@ -221,6 +232,7 @@ describe("ImportWorkflow", () => {
       family_candidates: [{ family_id: "data-protection", title: "Data protection standard", score_basis_points: 6300, current_effective_from: "2026-11-25T00:00:00Z" }],
     });
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
@@ -246,6 +258,7 @@ describe("ImportWorkflow", () => {
     listImportBatches.mockResolvedValueOnce([reviewable]);
     getImportBatch.mockResolvedValue(reviewable);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
@@ -278,6 +291,7 @@ describe("ImportWorkflow", () => {
       family_candidates: [],
     });
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
@@ -303,6 +317,7 @@ describe("ImportWorkflow", () => {
     listImportBatches.mockResolvedValueOnce([rejected]);
     getImportBatch.mockResolvedValue(rejected);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
@@ -325,6 +340,7 @@ describe("ImportWorkflow", () => {
     };
     listImportBatches.mockResolvedValueOnce([history]);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /2 documents/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /2 documents/ }));
@@ -343,6 +359,7 @@ describe("ImportWorkflow", () => {
     };
     listImportBatches.mockResolvedValueOnce([complete]);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /2 documents/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /2 documents/ }));
@@ -369,6 +386,7 @@ describe("ImportWorkflow", () => {
     listImportBatches.mockResolvedValueOnce([initial]);
     getImportBatch.mockResolvedValue(updated);
     render(<ImportWorkflow workspacePublicId="workspace-1" />);
+    await openRecentImports();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /2 documents/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /2 documents/ }));

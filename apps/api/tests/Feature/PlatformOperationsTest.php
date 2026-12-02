@@ -144,7 +144,7 @@ final class PlatformOperationsTest extends TestCase
 
     public function test_metrics_reader_uses_only_predefined_queries_and_fails_soft_without_fabricating_zero(): void
     {
-        Cache::forget('platform:operational-metrics:v2');
+        Cache::forget('platform:operational-metrics:v3');
         config(['platform.metrics.base_url' => 'http://metrics.test', 'platform.metrics.cache_seconds' => 1]);
         $queries = [];
         $failureMode = false;
@@ -174,7 +174,7 @@ final class PlatformOperationsTest extends TestCase
         $this->assertCount(50, $response['metrics']['operation_rate']['values']);
         $this->assertStringNotContainsString('must-not-cross-the-adapter', json_encode($response, JSON_THROW_ON_ERROR));
 
-        Cache::forget('platform:operational-metrics:v2');
+        Cache::forget('platform:operational-metrics:v3');
         $failureMode = true;
         $snapshot = app(PrometheusOperationalMetricsReader::class)->snapshot();
         $this->assertSame('unavailable', $snapshot['status']);
@@ -201,7 +201,7 @@ final class PlatformOperationsTest extends TestCase
 
     public function test_metrics_reader_returns_immediately_unavailable_when_collection_is_disabled(): void
     {
-        Cache::forget('platform:operational-metrics:v2');
+        Cache::forget('platform:operational-metrics:v3');
         config(['platform.metrics.enabled' => false]);
         Http::fake();
 

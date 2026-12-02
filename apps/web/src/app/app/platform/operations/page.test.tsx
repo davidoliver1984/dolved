@@ -40,6 +40,7 @@ describe("PlatformOperationsPage", () => {
     expect(screen.getByRole("heading", { name: "Platform health is degraded." })).toBeTruthy();
     expect(screen.getByText("98.00%")).toBeTruthy();
     expect(screen.getByText("1 active")).toBeTruthy();
+    expect(screen.getByText("1 signal")).toBeTruthy();
     expect(screen.getByText("1 of 5 active")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View active alerts" }).getAttribute("href")).toBe("/app/platform/operations/alerts");
     expect(screen.getByRole("link", { name: "View global telemetry" }).getAttribute("href")).toBe("/app/platform/operations/telemetry");

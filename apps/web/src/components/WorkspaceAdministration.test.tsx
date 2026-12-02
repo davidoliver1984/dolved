@@ -53,6 +53,7 @@ describe("WorkspaceAdministration", () => {
     expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
     expect(screen.getByText(/organisation-wide only/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Leave workspace" })).toBeNull();
+    expect(screen.queryByText("Transfer ownership before leaving this workspace.")).toBeNull();
   });
 
   it("separates invitation administration and preserves one-time-link semantics", () => {
