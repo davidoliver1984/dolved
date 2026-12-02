@@ -373,10 +373,18 @@ describe("ImportWorkflow", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /2 documents/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /2 documents/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Review document" })[0]);
-    await waitFor(() => expect(screen.getByText("Document 1 of 2. Save to continue automatically to the next document.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Reviewing document 1 of 2")).toBeTruthy());
+    expect((screen.getByLabelText("Family title") as HTMLInputElement).value).toBe("First");
+    fireEvent.click(screen.getByRole("button", { name: "Review next document" }));
+    await waitFor(() => expect(screen.getByText("Reviewing document 2 of 2")).toBeTruthy());
+    expect((screen.getByLabelText("Family title") as HTMLInputElement).value).toBe("Second");
+    fireEvent.click(screen.getByRole("button", { name: "Review previous document" }));
+    await waitFor(() => expect(screen.getByText("Reviewing document 1 of 2")).toBeTruthy());
+    expect((screen.getByLabelText("Family title") as HTMLInputElement).value).toBe("First");
     fireEvent.click(screen.getByRole("button", { name: "Save review" }));
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Review Second.pdf" })).toBeTruthy());
-    expect(screen.getByText("Document 2 of 2. Save to continue automatically to the next document.")).toBeTruthy();
+    expect(screen.getByText("Reviewing document 2 of 2")).toBeTruthy();
+    expect((screen.getByLabelText("Family title") as HTMLInputElement).value).toBe("Second");
   });
 });

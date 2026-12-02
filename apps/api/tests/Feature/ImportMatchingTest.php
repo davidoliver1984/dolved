@@ -75,29 +75,38 @@ final class ImportMatchingTest extends TestCase
             '00000000-0000-4000-8000-000000000015',
         ];
         foreach ($identicalIds as $publicId) {
-            DocumentFamily::factory()->for($workspace)->create([
+            $family = DocumentFamily::factory()->for($workspace)->create([
                 'public_id' => $publicId,
                 'name' => 'Médication procedure v2',
             ]);
+            $this->document($workspace, $family, str_repeat('b', 64), DocumentStatus::Indexed, (string) Str::uuid());
         }
-        DocumentFamily::factory()->for($workspace)->create([
+        $nearMatch = DocumentFamily::factory()->for($workspace)->create([
             'public_id' => '00000000-0000-4000-8000-000000000020',
             'name' => 'Medication procedure',
         ]);
+        $this->document($workspace, $nearMatch, str_repeat('b', 64), DocumentStatus::Indexed, (string) Str::uuid());
         $tombstoned = DocumentFamily::factory()->for($workspace)->create([
             'public_id' => '00000000-0000-4000-8000-000000000001',
             'name' => 'Médication procedure v2',
         ]);
         DB::table('document_families')->where('id', $tombstoned->id)->update(['tombstoned_at' => now()]);
         $otherWorkspace = Workspace::factory()->create();
-        DocumentFamily::factory()->for($otherWorkspace)->create([
+        $otherFamily = DocumentFamily::factory()->for($otherWorkspace)->create([
             'public_id' => '00000000-0000-4000-8000-000000000002',
             'name' => 'Médication procedure v2',
         ]);
-        DocumentFamily::factory()->for($workspace)->create([
+        $this->document($otherWorkspace, $otherFamily, str_repeat('b', 64), DocumentStatus::Indexed, (string) Str::uuid());
+        $unsafe = DocumentFamily::factory()->for($workspace)->create([
             'public_id' => '00000000-0000-4000-8000-000000000003',
             'name' => "Medication\u{0007} procedure v2",
         ]);
+        $this->document($workspace, $unsafe, str_repeat('b', 64), DocumentStatus::Indexed, (string) Str::uuid());
+        $deletedOnly = DocumentFamily::factory()->for($workspace)->create([
+            'public_id' => '00000000-0000-4000-8000-000000000004',
+            'name' => 'Médication procedure v2',
+        ]);
+        $this->document($workspace, $deletedOnly, str_repeat('b', 64), DocumentStatus::Deleted, (string) Str::uuid());
 
         $result = app(AssessImportItemMatches::class)->handle($item);
 
@@ -108,6 +117,7 @@ final class ImportMatchingTest extends TestCase
         sort($identicalIds);
         $this->assertSame(array_slice($identicalIds, 0, 5), array_column($result['family_candidates'], 'family_id'));
         $this->assertSame([10000, 10000, 10000, 10000, 10000], array_column($result['family_candidates'], 'score_basis_points'));
+        $this->assertNotContains($deletedOnly->public_id, array_column($result['family_candidates'], 'family_id'));
     }
 
     public function test_matching_fails_closed_for_unverified_or_unsafe_source_identity(): void

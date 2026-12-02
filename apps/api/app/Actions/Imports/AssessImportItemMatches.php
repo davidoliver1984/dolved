@@ -94,6 +94,10 @@ final readonly class AssessImportItemMatches
         foreach (DocumentFamily::query()
             ->where('workspace_id', $item->workspace_id)
             ->whereNull('tombstoned_at')
+            ->whereHas('documents', fn ($query) => $query->whereNotIn('status', [
+                DocumentStatus::Deleting->value,
+                DocumentStatus::Deleted->value,
+            ]))
             ->select(['id', 'public_id', 'name'])
             ->orderBy('id')
             ->lazyById(200) as $family) {
@@ -122,6 +126,10 @@ final readonly class AssessImportItemMatches
         return array_map(function (array $candidate): array {
             $effectiveFrom = Document::query()
                 ->whereHas('family', fn ($query) => $query->where('public_id', $candidate['family_id']))
+                ->whereNotIn('status', [
+                    DocumentStatus::Deleting->value,
+                    DocumentStatus::Deleted->value,
+                ])
                 ->whereDoesntHave('successor')
                 ->value('effective_from');
 
