@@ -108,6 +108,15 @@ final class DocumentVersionGovernanceController extends Controller
         $workspace = $workspaces->handle($user, $workspacePublicId)->workspace;
         Gate::authorize('manageDocumentGovernance', $workspace);
         $document = $documents->handle($workspace, $documentPublicId);
+        $effectiveFrom = CarbonImmutable::parse($request->string('effective_from')->value());
+        if ($document->effective_from !== null && $effectiveFrom->lessThanOrEqualTo($document->effective_from)) {
+            $message = sprintf('Choose a date after %s.', $document->effective_from->format('j F Y'));
+
+            return response()->json([
+                'message' => $message,
+                'errors' => ['effective_from' => [$message]],
+            ], 422);
+        }
         $locationPublicIds = $request->array('location_public_ids');
         $locations = OrganisationalLocation::query()
             ->where('workspace_id', $workspace->id)
@@ -123,7 +132,7 @@ final class DocumentVersionGovernanceController extends Controller
                 $document,
                 $user,
                 $request->string('idempotency_key')->value(),
-                CarbonImmutable::parse($request->string('effective_from')->value()),
+                $effectiveFrom,
                 $locations->all(),
                 (string) Str::uuid(),
             );

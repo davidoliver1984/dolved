@@ -227,6 +227,28 @@ final class DocumentVersionGovernanceApiTest extends TestCase
             ->assertJsonValidationErrors('location_public_ids');
     }
 
+    public function test_applicability_successor_rejects_a_non_later_date_with_a_useful_message(): void
+    {
+        [$owner, $workspace] = $this->ownerWorkspace();
+        $family = DocumentFamily::factory()->for($workspace)->create(['owner_user_id' => $owner->id]);
+        $document = Document::factory()->for($workspace)->for($family, 'family')->for($owner, 'createdBy')->create([
+            'status' => 'indexed',
+            'effective_from' => CarbonImmutable::parse('2026-12-02'),
+        ]);
+
+        $this->actingAs($owner)
+            ->postJson($this->commandUrl($workspace, $document, 'applicability-successors'), [
+                'idempotency_key' => (string) Str::uuid(),
+                'effective_from' => '2026-12-02',
+                'location_public_ids' => [],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Choose a date after 2 December 2026.')
+            ->assertJsonPath('errors.effective_from.0', 'Choose a date after 2 December 2026.');
+
+        $this->assertDatabaseCount('document_governance_commands', 0);
+    }
+
     public function test_reschedule_and_owner_only_historical_correction_use_durable_commands(): void
     {
         [$owner, $workspace] = $this->ownerWorkspace();

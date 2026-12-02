@@ -179,6 +179,33 @@ final class DocumentContentCloneAcceptanceTest extends TestCase
         $this->assertNull($compatibility->sourceAttempt($source));
     }
 
+    public function test_dify_successor_stays_uploaded_until_approval_dispatches_direct_sync(): void
+    {
+        config()->set('documents.processing_driver', 'dify');
+        $owner = User::factory()->create();
+        $workspace = Workspace::factory()->withOwner($owner)->create();
+        $family = DocumentFamily::factory()->for($workspace)->create(['owner_user_id' => $owner->id]);
+        $sourceBytes = 'verified Dify source content';
+        $source = Document::factory()->indexed()->approved()
+            ->for($workspace)->for($family, 'family')->for($owner, 'createdBy')->create([
+                'source_checksum_sha256' => hash('sha256', $sourceBytes),
+                'checksum_verification_status' => ChecksumVerificationStatus::Verified,
+                'size_bytes' => strlen($sourceBytes),
+            ]);
+        Storage::disk('content-clone-acceptance')->put($source->storage_key, $sourceBytes);
+
+        $target = app(CreateApplicabilityOnlySuccessor::class)->handle(
+            $source,
+            $owner,
+            now()->addDay(),
+            [],
+            (string) Str::uuid(),
+        );
+
+        $this->assertSame(DocumentStatus::Uploaded, $target->status);
+        $this->assertDatabaseMissing('outbox_events', ['document_public_id' => $target->public_id]);
+    }
+
     public function test_clone_materialiser_rejects_an_ordinary_ingestion_attempt(): void
     {
         [$owner, $source] = $this->compatibleSource();

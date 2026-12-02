@@ -203,6 +203,12 @@ final readonly class CreateApplicabilityOnlySuccessor
             'status' => DocumentStatus::Uploaded,
         ])->save();
 
+        // The Dify adapter synchronises an approved uploaded version directly.
+        // The custom pipeline continues through its transactional outbox.
+        if (config('documents.processing_driver') === 'dify') {
+            return $target->refresh();
+        }
+
         return $this->requestIngestion->handle($target, $correlationId, $fallbackEventId);
     }
 }
