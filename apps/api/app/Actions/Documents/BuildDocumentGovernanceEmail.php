@@ -164,8 +164,8 @@ final readonly class BuildDocumentGovernanceEmail
     private function safeCopy(DocumentGovernanceNotification $notification): array
     {
         return match ($notification->event_key) {
-            DocumentGovernanceEventKey::ImportBatchCompleted => $this->copy('Import complete', 'Your document import finished.'),
-            DocumentGovernanceEventKey::ImportBatchCompletedWithExceptions => $this->copy('Import needs attention', 'Your import finished with items that need attention.'),
+            DocumentGovernanceEventKey::ImportBatchCompleted => $this->importCopy($notification, false),
+            DocumentGovernanceEventKey::ImportBatchCompletedWithExceptions => $this->importCopy($notification, true),
             DocumentGovernanceEventKey::ImportItemProcessingFailed => $this->copy('Document could not be processed', 'Review the staged document and choose what to do next.'),
             DocumentGovernanceEventKey::ImportItemRequiresUserAction => $this->copy('Document needs your input', 'Review the staged document before it can continue.'),
             DocumentGovernanceEventKey::ImportItemMatchAmbiguous => $this->copy('Document match needs review', 'Choose the correct existing document family or create a new one.'),
@@ -191,6 +191,19 @@ final readonly class BuildDocumentGovernanceEmail
     private function copy(string $title, string $message): array
     {
         return ['title' => $title, 'message' => $message];
+    }
+
+    /** @return array{title: string, message: string} */
+    private function importCopy(DocumentGovernanceNotification $notification, bool $needsAttention): array
+    {
+        $added = max(0, (int) ($notification->parameters['added_count'] ?? 0));
+        $skipped = max(0, (int) ($notification->parameters['skipped_count'] ?? 0));
+        $exceptions = max(0, (int) ($notification->parameters['exception_count'] ?? 0));
+        if ($needsAttention) {
+            return $this->copy('Import needs attention', "{$added} added, {$skipped} skipped and {$exceptions} need attention. Open the import for the secure document summary.");
+        }
+
+        return $this->copy('Import complete', "{$added} added to the library".($skipped > 0 ? " and {$skipped} skipped" : '').'. Open the import for the secure document summary.');
     }
 
     /** @return array{title: string, message: string} */

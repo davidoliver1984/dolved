@@ -8,12 +8,17 @@ use App\Actions\Imports\AdoptImportItem;
 use App\Actions\Imports\AssessImportItemMatches;
 use App\Actions\Imports\CreateImportBatch;
 use App\Actions\Imports\CreateImportDecisionSnapshot;
+use App\Actions\Imports\DismissExactDuplicateImportItem;
 use App\Actions\Imports\ReplaceImportItem;
 use App\Actions\Imports\RequestImportPromotionCancellation;
 use App\Actions\Imports\ReserveImportPromotion;
 use App\Actions\Imports\StartImportPreflight;
 use App\Enums\DocumentCategoryStatus;
+use App\Enums\DocumentStatus;
+use App\Enums\ImportBatchStatus;
 use App\Enums\ImportMatchStatus;
+use App\Enums\ImportPreflightStatus;
+use App\Enums\PromotionAttemptStatus;
 use App\Enums\PromotionOperationKind;
 use App\Jobs\AdvanceImportPromotion;
 use App\Models\ImportBatch;
@@ -126,6 +131,22 @@ final class ImportWorkflowController extends Controller
         ]], 201);
     }
 
+    public function dismiss(Request $request, string $workspacePublicId, string $batchPublicId, string $itemPublicId, FindWorkspaceForUser $workspaces, DismissExactDuplicateImportItem $dismiss): JsonResponse
+    {
+        [$workspace, $user] = $this->scope($request, $workspacePublicId, $workspaces);
+        $item = $dismiss->handle(
+            $workspace,
+            $this->item($workspace->id, $batchPublicId, $itemPublicId),
+            $user,
+        );
+
+        return response()->json(['data' => [
+            'item_public_id' => $item->public_id,
+            'dismissed_at' => $item->dismissed_at,
+            'dismissal_reason' => $item->dismissal_reason,
+        ]]);
+    }
+
     public function matches(Request $request, string $workspacePublicId, string $batchPublicId, string $itemPublicId, FindWorkspaceForUser $workspaces, AssessImportItemMatches $assess): JsonResponse
     {
         [$workspace] = $this->scope($request, $workspacePublicId, $workspaces);
@@ -212,6 +233,7 @@ final class ImportWorkflowController extends Controller
             'status' => $batch->status->value,
             'retention_expires_at' => $batch->retention_expires_at,
             'created_at' => $batch->created_at,
+            'summary' => $this->summary($batch),
             'items' => $batch->items->map(function (ImportItem $item) use ($itemsById): array {
                 $attempt = $item->promotionAttempts->sortByDesc('id')->first();
                 $document = $attempt?->committedDocument;
@@ -227,6 +249,8 @@ final class ImportWorkflowController extends Controller
                     'replaced_by_import_item_public_id' => $item->replaced_by_import_item_id === null
                         ? null
                         : $itemsById->get($item->replaced_by_import_item_id)?->public_id,
+                    'dismissed_at' => $item->dismissed_at,
+                    'dismissal_reason' => $item->dismissal_reason,
                     'decision_ready' => $item->current_decision_snapshot_id !== null,
                     'promotion' => $attempt === null ? null : [
                         'public_id' => $attempt->public_id,
@@ -236,9 +260,63 @@ final class ImportWorkflowController extends Controller
                     'document' => $document === null ? null : [
                         'public_id' => $document->public_id,
                         'status' => $document->status->value,
+                        'added_at' => $document->created_at,
                     ],
                 ];
             })->values(),
+        ];
+    }
+
+    /** @return array<string, int|string> */
+    private function summary(ImportBatch $batch): array
+    {
+        $active = $batch->items
+            ->whereNull('replaced_by_import_item_id')
+            ->whereNull('dismissed_at')
+            ->values();
+        $skipped = $batch->items->whereNull('replaced_by_import_item_id')->whereNotNull('dismissed_at')->count();
+        $added = $active->filter(function (ImportItem $item): bool {
+            $attempt = $item->promotionAttempts->sortByDesc('id')->first();
+
+            return $attempt?->status === PromotionAttemptStatus::Committed
+                && $attempt->committedDocument?->status === DocumentStatus::Indexed;
+        })->count();
+        $needsAttention = $active->filter(function (ImportItem $item): bool {
+            $attempt = $item->promotionAttempts->sortByDesc('id')->first();
+
+            return $item->preflight_status === ImportPreflightStatus::Rejected
+                || in_array($attempt?->status, [
+                    PromotionAttemptStatus::Conflict,
+                    PromotionAttemptStatus::Failed,
+                    PromotionAttemptStatus::Abandoned,
+                    PromotionAttemptStatus::Expired,
+                ], true)
+                || $attempt?->committedDocument?->status === DocumentStatus::Failed;
+        })->count();
+        $waitingForReview = $active->filter(fn (ImportItem $item): bool => $item->preflight_status === ImportPreflightStatus::Verified
+            && $item->current_decision_snapshot_id === null
+            && $item->promotionAttempts->isEmpty())->count();
+        $checking = $active->where('preflight_status', ImportPreflightStatus::Pending)->count();
+        $processing = max(0, $active->count() - $added - $needsAttention - $waitingForReview - $checking);
+
+        $state = match (true) {
+            $batch->status === ImportBatchStatus::Resolved => 'complete',
+            $needsAttention > 0 => 'needs_attention',
+            $waitingForReview > 0 => 'waiting_for_review',
+            $checking > 0 => 'checking',
+            default => 'indexing',
+        };
+
+        return [
+            'state' => $state,
+            'total' => $active->count() + $skipped,
+            'added' => $added,
+            'skipped' => $skipped,
+            'checking' => $checking,
+            'waiting_for_review' => $waitingForReview,
+            'processing' => $processing,
+            'needs_attention' => $needsAttention,
+            'previous_attempts' => $batch->items->count() - $active->count() - $skipped,
         ];
     }
 }

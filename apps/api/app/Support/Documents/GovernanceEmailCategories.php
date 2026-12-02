@@ -23,6 +23,8 @@ final class GovernanceEmailCategories
             DocumentGovernanceEventKey::ImportItemProcessingFailed,
             DocumentGovernanceEventKey::ImportItemRequiresUserAction,
             DocumentGovernanceEventKey::ImportItemMatchAmbiguous,
+            DocumentGovernanceEventKey::PromotionCompleted,
+            DocumentGovernanceEventKey::PromotionFailed,
             DocumentGovernanceEventKey::GovernanceAuthorityApproaching,
             DocumentGovernanceEventKey::GovernanceAuthorityAttained,
         ], true);

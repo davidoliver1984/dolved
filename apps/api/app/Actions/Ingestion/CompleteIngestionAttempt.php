@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Ingestion;
 
+use App\Actions\Imports\RecordImportBatchProcessingOutcome;
 use App\Enums\ChecksumVerificationStatus;
 use App\Enums\DocumentStatus;
 use App\Enums\IngestionAttemptStatus;
@@ -25,6 +26,7 @@ class CompleteIngestionAttempt
         private readonly RecordIngestionAudit $audit,
         private readonly RecordWorkspaceUsage $usage,
         private readonly WorkspaceChecksumLock $checksumLocks,
+        private readonly RecordImportBatchProcessingOutcome $batchOutcome,
     ) {}
 
     /** @param array<string, mixed> $payload */
@@ -41,7 +43,7 @@ class CompleteIngestionAttempt
             ])
             ->first();
 
-        return DB::transaction(function () use ($eventId, $payload, $cloneIdentity): IngestionEventClaim {
+        $completed = DB::transaction(function () use ($eventId, $payload, $cloneIdentity): IngestionEventClaim {
             if ($cloneIdentity !== null && $cloneIdentity->attempt_status !== IngestionAttemptStatus::Completed->value) {
                 $this->checksumLocks->acquire(
                     (int) $cloneIdentity->workspace_id,
@@ -136,5 +138,8 @@ class CompleteIngestionAttempt
 
             return $attempt;
         });
+        $this->batchOutcome->forDocument((int) $completed->document_id);
+
+        return $completed;
     }
 }

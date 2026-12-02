@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Ingestion;
 
+use App\Actions\Imports\RecordImportBatchProcessingOutcome;
 use App\Enums\DocumentStatus;
 use App\Enums\ExtractionUploadCleanupState;
 use App\Enums\ExtractionUploadStatus;
@@ -22,12 +23,13 @@ class FailIngestionAttempt
         private readonly IngestionAttemptAuthorizer $authorizer,
         private readonly RecordIngestionAudit $audit,
         private readonly RecordWorkspaceUsage $usage,
+        private readonly RecordImportBatchProcessingOutcome $batchOutcome,
     ) {}
 
     /** @param array<string, mixed> $payload */
     public function handle(string $eventId, array $payload): IngestionEventClaim
     {
-        return DB::transaction(function () use ($eventId, $payload): IngestionEventClaim {
+        $failed = DB::transaction(function () use ($eventId, $payload): IngestionEventClaim {
             $attempt = IngestionEventClaim::query()->where('event_id', $eventId)->lockForUpdate()->firstOrFail();
             $this->authorizer->assert($attempt, $payload['event_id'], $payload['workspace_id'], $payload['document_id'], $payload['lease_token'], allowFailed: true);
             if (($payload['classification'] ?? null) !== 'permanent') {
@@ -72,5 +74,8 @@ class FailIngestionAttempt
 
             return $attempt;
         });
+        $this->batchOutcome->forDocument((int) $failed->document_id);
+
+        return $failed;
     }
 }

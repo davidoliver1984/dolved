@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\ChecksumVerificationStatus;
+use App\Enums\DocumentStatus;
 use App\Enums\ImportBatchStatus;
+use App\Enums\ImportMatchStatus;
+use App\Enums\ImportPreflightStatus;
+use App\Models\Document;
+use App\Models\DocumentFamily;
 use App\Models\ImportBatch;
+use App\Models\ImportItem;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceMembership;
@@ -82,7 +89,7 @@ final class ImportWorkflowApiTest extends TestCase
         $this->assertDatabaseCount('import_items', 0);
     }
 
-    public function test_duplicate_source_can_be_replaced_once_inside_the_same_batch(): void
+    public function test_rejected_source_can_be_replaced_once_inside_the_same_batch(): void
     {
         [$user, $workspace] = $this->memberWorkspace();
         $storage = $this->mock(ImportStagingStorage::class);
@@ -98,6 +105,10 @@ final class ImportWorkflowApiTest extends TestCase
         ])->assertCreated();
         $batchId = $created->json('data.batch.public_id');
         $originalId = $created->json('data.batch.items.0.public_id');
+        ImportItem::query()->where('public_id', $originalId)->update([
+            'preflight_status' => ImportPreflightStatus::Rejected->value,
+            'preflight_rejection_reason' => 'corrupt_structure',
+        ]);
 
         $replacement = $this->actingAs($user)->postJson("{$this->importsUrl($workspace)}/{$batchId}/items/{$originalId}/replacements", [
             'filename' => 'Policy corrected.txt',
@@ -111,6 +122,117 @@ final class ImportWorkflowApiTest extends TestCase
             ->assertJsonPath('data.items.0.replaced_by_import_item_public_id', $replacementId)
             ->assertJsonPath('data.items.1.public_id', $replacementId);
         $this->assertDatabaseCount('import_items', 2);
+    }
+
+    public function test_verified_source_cannot_create_replacement_lineage(): void
+    {
+        [$user, $workspace] = $this->memberWorkspace();
+        $storage = $this->mock(ImportStagingStorage::class);
+        $storage->shouldReceive('createUploadRequest')->once()->andReturn([
+            'url' => 'http://object-storage.test/staged',
+            'method' => 'PUT',
+            'headers' => ['Content-Type' => 'text/plain'],
+            'expires_at' => now()->addMinutes(10)->toIso8601String(),
+        ]);
+
+        $created = $this->actingAs($user)->postJson($this->importsUrl($workspace), [
+            'files' => [['filename' => 'Policy.txt', 'media_type' => 'text/plain', 'size_bytes' => 100]],
+        ])->assertCreated();
+        $batchId = $created->json('data.batch.public_id');
+        $itemId = $created->json('data.batch.items.0.public_id');
+        ImportItem::query()->where('public_id', $itemId)->update([
+            'source_checksum_sha256' => str_repeat('a', 64),
+            'media_type' => 'text/plain',
+            'size_bytes' => 100,
+            'preflight_status' => ImportPreflightStatus::Verified->value,
+        ]);
+
+        $this->actingAs($user)->postJson("{$this->importsUrl($workspace)}/{$batchId}/items/{$itemId}/replacements", [
+            'filename' => 'Policy.txt',
+            'media_type' => 'text/plain',
+            'size_bytes' => 100,
+        ])->assertConflict()->assertJsonPath('error.code', 'replacement_not_eligible');
+
+        $this->assertDatabaseCount('import_items', 1);
+        $this->assertNull(ImportItem::query()->where('public_id', $itemId)->value('replaced_by_import_item_id'));
+    }
+
+    public function test_exact_duplicate_can_be_removed_from_active_import_idempotently(): void
+    {
+        [$user, $workspace] = $this->memberWorkspace();
+        $storage = $this->mock(ImportStagingStorage::class);
+        $storage->shouldReceive('createUploadRequest')->once()->andReturn([
+            'url' => 'http://object-storage.test/staged',
+            'method' => 'PUT',
+            'headers' => ['Content-Type' => 'application/pdf'],
+            'expires_at' => now()->addMinutes(10)->toIso8601String(),
+        ]);
+        $created = $this->actingAs($user)->postJson($this->importsUrl($workspace), [
+            'files' => [['filename' => 'Policy.pdf', 'media_type' => 'application/pdf', 'size_bytes' => 100]],
+        ])->assertCreated();
+        $batchId = $created->json('data.batch.public_id');
+        $itemId = $created->json('data.batch.items.0.public_id');
+        $checksum = str_repeat('b', 64);
+        ImportItem::query()->where('public_id', $itemId)->update([
+            'source_checksum_sha256' => $checksum,
+            'media_type' => 'application/pdf',
+            'size_bytes' => 100,
+            'preflight_status' => ImportPreflightStatus::Verified->value,
+            'match_status' => ImportMatchStatus::Pending->value,
+        ]);
+        $family = DocumentFamily::factory()->for($workspace)->create();
+        Document::factory()->for($workspace)->for($family, 'family')->create([
+            'status' => DocumentStatus::Indexed,
+            'source_checksum_sha256' => $checksum,
+            'checksum_verification_status' => ChecksumVerificationStatus::Verified,
+        ]);
+        $url = "{$this->importsUrl($workspace)}/{$batchId}/items/{$itemId}/dismiss";
+
+        $this->actingAs($user)->postJson($url)->assertOk()
+            ->assertJsonPath('data.dismissal_reason', 'exact_duplicate');
+        $this->actingAs($user)->postJson($url)->assertOk()
+            ->assertJsonPath('data.dismissal_reason', 'exact_duplicate');
+        $this->actingAs($user)->getJson("{$this->importsUrl($workspace)}/{$batchId}")->assertOk()
+            ->assertJsonPath('data.items.0.dismissal_reason', 'exact_duplicate')
+            ->assertJsonPath('data.status', 'resolved')
+            ->assertJsonPath('data.summary.state', 'complete')
+            ->assertJsonPath('data.summary.added', 0)
+            ->assertJsonPath('data.summary.skipped', 1);
+        $this->assertNotNull(ImportItem::query()->where('public_id', $itemId)->value('dismissed_at'));
+        $this->assertDatabaseHas('document_governance_events', [
+            'workspace_id' => $workspace->id,
+            'event_key' => 'import.batch.completed',
+            'correlation_id' => $batchId,
+            'occurrence_key' => $batchId.':completed',
+        ]);
+    }
+
+    public function test_non_duplicate_cannot_be_removed_as_an_exact_duplicate(): void
+    {
+        [$user, $workspace] = $this->memberWorkspace();
+        $storage = $this->mock(ImportStagingStorage::class);
+        $storage->shouldReceive('createUploadRequest')->once()->andReturn([
+            'url' => 'http://object-storage.test/staged',
+            'method' => 'PUT',
+            'headers' => ['Content-Type' => 'text/plain'],
+            'expires_at' => now()->addMinutes(10)->toIso8601String(),
+        ]);
+        $created = $this->actingAs($user)->postJson($this->importsUrl($workspace), [
+            'files' => [['filename' => 'Unique.txt', 'media_type' => 'text/plain', 'size_bytes' => 100]],
+        ])->assertCreated();
+        $batchId = $created->json('data.batch.public_id');
+        $itemId = $created->json('data.batch.items.0.public_id');
+        ImportItem::query()->where('public_id', $itemId)->update([
+            'source_checksum_sha256' => str_repeat('c', 64),
+            'media_type' => 'text/plain',
+            'size_bytes' => 100,
+            'preflight_status' => ImportPreflightStatus::Verified->value,
+        ]);
+
+        $this->actingAs($user)->postJson("{$this->importsUrl($workspace)}/{$batchId}/items/{$itemId}/dismiss")
+            ->assertConflict()->assertJsonPath('error.code', 'exact_duplicate_required');
+
+        $this->assertNull(ImportItem::query()->where('public_id', $itemId)->value('dismissed_at'));
     }
 
     /** @return array{User, Workspace} */

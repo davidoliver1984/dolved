@@ -140,30 +140,22 @@ test("imports a representative corpus and proves genuine searchable grounded-ans
   );
   await expect(page.getByText("10 files selected", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stage and verify 10 documents" }).click();
-  await expect(page.getByRole("heading", { name: "Import in progress" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Checking documents|Review documents/ })).toBeVisible();
 
   // Prove the durable batch can be resumed rather than relying on page-local state.
   await page.goto(`/app/workspaces/${primary.workspace_public_id}/documents`);
   await page.goto(`/app/workspaces/${primary.workspace_public_id}/documents/imports`);
   await page.getByRole("button", { name: /10 documents/ }).click();
-  await expect(page.getByRole("heading", { name: "Import in progress" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Review match and metadata" }).first())
-    .toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("heading", { name: /Checking documents|Review documents/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review document" }))
+    .toHaveCount(representativeDocuments.length, { timeout: 90_000 });
 
-  for (const filename of representativeDocuments) {
-    const reviewButton = page.getByRole("button", { name: "Review match and metadata" }).first();
-    await expect(reviewButton, `review action for ${filename}`).toBeVisible();
-    await reviewButton.click();
-    await expect(page.getByRole("heading", { name: /^Review / })).toBeVisible();
+  await page.getByRole("button", { name: "Review document" }).first().click();
+  for (const [index] of representativeDocuments.entries()) {
+    await expect(page.getByText(`Document ${index + 1} of ${representativeDocuments.length}. Save to continue automatically to the next document.`)).toBeVisible();
     await page.getByRole("button", { name: "Save review" }).click();
-    await expect(page.getByRole("heading", { name: /^Review / })).toHaveCount(0);
   }
-
-  for (const filename of representativeDocuments) {
-    const promoteButton = page.getByRole("button", { name: "Promote to Library" }).first();
-    await expect(promoteButton, `promotion action for ${filename}`).toBeVisible();
-    await promoteButton.click();
-  }
+  await expect(page.getByRole("heading", { name: /^Review / })).toHaveCount(0);
 
   let lastStatuses = "unobserved";
   await expect.poll(async () => {
@@ -298,25 +290,29 @@ test("imports a representative corpus and proves genuine searchable grounded-ans
   await expect(secondaryPage.getByRole("heading", { name: "Library item not found" })).toBeVisible();
   await expect(secondaryPage.getByRole("heading", { level: 1, name: "representative-policy.txt" })).toHaveCount(0);
 
-  // Prove an exact duplicate is blocked and a corrected replacement remains in the
-  // same durable batch before it can be reviewed and promoted.
+  // Prove an exact duplicate is blocked, links to the existing document and can be
+  // removed without creating replacement lineage. A different file starts cleanly.
   await page.goto(`/app/workspaces/${primary.workspace_public_id}/documents/imports`);
   await page.locator("#import-files").setInputFiles(resolve(fixtures, "representative-policy.txt"));
   await page.getByRole("button", { name: "Stage and verify document" }).click();
-  const duplicateReview = page.getByRole("button", { name: "Review match and metadata" });
+  const duplicateReview = page.getByRole("button", { name: "Review document" });
   await expect(duplicateReview).toBeVisible({ timeout: 90_000 });
   await duplicateReview.click();
   await expect(page.getByRole("heading", { name: "Duplicate found" })).toBeVisible();
-  await page.getByLabel("Choose corrected file").setInputFiles(
-    resolve(fixtures, "representative-policy-corrected.txt"),
-  );
-  const correctedReview = page.getByRole("button", { name: "Review match and metadata" });
+  await expect(page.getByRole("link", { name: "Open existing document" })).toBeVisible();
+  await expect(page.getByLabel("Choose corrected file")).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove from this import" }).click();
+  await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
+  await expect(page.getByText("0 added to the library · 1 skipped.")).toBeVisible();
+  await page.getByRole("button", { name: "Import more documents" }).click();
+  await page.locator("#import-files").setInputFiles(resolve(fixtures, "representative-policy-corrected.txt"));
+  await page.getByRole("button", { name: "Stage and verify document" }).click();
+  const correctedReview = page.getByRole("button", { name: "Review document" });
   await expect(correctedReview).toBeVisible({ timeout: 90_000 });
   await correctedReview.click();
   await expect(page.getByRole("heading", { name: "Review representative-policy-corrected.txt" })).toBeVisible();
   await page.getByRole("button", { name: "Save review" }).click();
-  await page.getByRole("button", { name: "Promote to Library" }).click();
-  await expect(page.getByText("Indexed", { exact: true }).first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible({ timeout: 120_000 });
 
   await primaryContext.close();
   await secondaryContext.close();
@@ -351,16 +347,14 @@ test("terminal authorization conflict is explicitly adopted by a different autho
   await initiatorPage.goto(`/app/workspaces/${initiator.workspace_public_id}/documents/imports`);
   await initiatorPage.locator("#import-files").setInputFiles(resolve(fixtures, "safeguarding-policy.txt"));
   await initiatorPage.getByRole("button", { name: "Stage and verify document" }).click();
-  const review = initiatorPage.getByRole("button", { name: "Review match and metadata" });
+  const review = initiatorPage.getByRole("button", { name: "Review document" });
   await expect(review).toBeVisible({ timeout: 90_000 });
-  await review.click();
-  await initiatorPage.getByRole("button", { name: "Save review" }).click();
-
   let workerStopped = false;
   try {
     composeService("stop", "conversation-worker");
     workerStopped = true;
-    await initiatorPage.getByRole("button", { name: "Promote to Library" }).click();
+    await review.click();
+    await initiatorPage.getByRole("button", { name: "Save review" }).click();
 
     const transfer = await initiatorPage.request.post(
       `${apiBaseUrl}/api/workspaces/${initiator.workspace_public_id}/memberships/${adopterMembershipId}/ownership-transfers`,
@@ -388,12 +382,12 @@ test("terminal authorization conflict is explicitly adopted by a different autho
     workerStopped = false;
     await adopterPage.goto(`/app/workspaces/${initiator.workspace_public_id}/documents/imports`);
     await adopterPage.getByRole("button", { name: /1 document/ }).click();
-    const adoption = adopterPage.getByRole("button", { name: "Review and adopt" });
+    const adoption = adopterPage.getByRole("button", { name: "Review and resolve" });
     await expect(adoption).toBeVisible({ timeout: 90_000 });
     await adoption.click();
-    await expect(adopterPage.getByRole("heading", { name: "Review and adopt safeguarding-policy.txt" })).toBeVisible();
-    await adopterPage.getByRole("button", { name: "Save and adopt" }).click();
-    await expect(adopterPage.getByText("Indexed", { exact: true }).first()).toBeVisible({ timeout: 120_000 });
+    await expect(adopterPage.getByRole("heading", { name: "Review and resolve safeguarding-policy.txt" })).toBeVisible();
+    await adopterPage.getByRole("button", { name: "Save and resolve" }).click();
+    await expect(adopterPage.getByRole("heading", { name: "Import complete" })).toBeVisible({ timeout: 120_000 });
   } finally {
     if (workerStopped) composeService("start", "conversation-worker");
     await initiatorContext.close();

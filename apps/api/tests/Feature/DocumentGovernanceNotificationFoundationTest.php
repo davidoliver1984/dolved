@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Models\UserDisablementReconciliationSource;
 use App\Models\Workspace;
 use App\Models\WorkspaceMembership;
+use App\Support\Documents\GovernanceEmailCategories;
 use App\Support\Documents\RecordDocumentGovernanceEvent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -78,6 +79,26 @@ final class DocumentGovernanceNotificationFoundationTest extends TestCase
         $this->assertTrue($first->is($second));
         $this->assertDatabaseCount('document_governance_events', 1);
         Queue::assertPushed(ProjectDocumentGovernanceNotifications::class, 1);
+    }
+
+    public function test_individual_promotion_events_remain_audit_only_and_are_not_email_eligible(): void
+    {
+        Queue::fake();
+        [$owner, $workspace] = $this->ownerWorkspace();
+        $event = app(RecordDocumentGovernanceEvent::class)->record(
+            $workspace,
+            DocumentGovernanceEventKey::PromotionCompleted,
+            'promotion-1',
+            'promotion-1',
+            ['initiating_user_public_id' => $owner->public_id],
+        );
+
+        app(ProjectDocumentGovernanceEvent::class)->handle($event);
+
+        $this->assertDatabaseCount('document_governance_notifications', 0);
+        $this->assertFalse(GovernanceEmailCategories::eligible(DocumentGovernanceEventKey::PromotionCompleted));
+        $this->assertFalse(GovernanceEmailCategories::eligible(DocumentGovernanceEventKey::PromotionFailed));
+        $this->assertNotNull($event->refresh()->published_at);
     }
 
     public function test_projection_resolves_current_recipients_and_replay_is_idempotent(): void

@@ -14,12 +14,15 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class RecordImportPromotionFailure
 {
-    public function __construct(private RecordDocumentGovernanceEvent $events) {}
+    public function __construct(
+        private RecordDocumentGovernanceEvent $events,
+        private RecordImportBatchProcessingOutcome $batchOutcome,
+    ) {}
 
     /** @param array<string, scalar|null> $safeContext */
     public function handle(PromotionAttempt $attempt, string $leaseToken, int $leaseGeneration, string $failureCode, array $safeContext = []): PromotionAttempt
     {
-        return DB::transaction(function () use ($attempt, $leaseToken, $leaseGeneration, $failureCode, $safeContext): PromotionAttempt {
+        $result = DB::transaction(function () use ($attempt, $leaseToken, $leaseGeneration, $failureCode, $safeContext): PromotionAttempt {
             $locked = PromotionAttempt::query()->lockForUpdate()->findOrFail($attempt->id);
             if (! in_array($locked->status, [PromotionAttemptStatus::Copying, PromotionAttemptStatus::SourceVerified], true)
                 || $locked->lease_generation !== $leaseGeneration
@@ -58,5 +61,8 @@ final readonly class RecordImportPromotionFailure
 
             return $locked;
         });
+        $this->batchOutcome->forPromotionAttempt($result);
+
+        return $result;
     }
 }

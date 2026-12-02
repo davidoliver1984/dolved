@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 const categories = [
   { title: "Review reminders", description: "Upcoming and overdue document-family reviews.", groups: ["review_reminders"] },
   { title: "Import outcomes", description: "Completed imports and batches that finish with exceptions.", groups: ["import.batch.completed", "import.batch.completed_with_exceptions"] },
-  { title: "Document updates", description: "Approvals, completed imports and location changes.", groups: ["governance.version.approved", "promotion.completed", "promotion.failed", "applicability.successor.completed", "applicability.successor.failed"] },
+  { title: "Document updates", description: "Approvals and location changes.", groups: ["governance.version.approved", "applicability.successor.completed", "applicability.successor.failed"] },
   { title: "Documents needing attention", description: "Missing owners and scheduled versions that cannot become current.", groups: ["governance.ownership.reassignment_required", "governance.authority.blocked"] },
   { title: "Bulk operations", description: "Completed, exceptional and pre-execution bulk-operation outcomes.", groups: ["bulk.operation.completed", "bulk.operation.completed_with_exceptions", "bulk.operation.failed_before_execution"] },
   { title: "Deletion attention", description: "Document deletion operations that are stuck or failed.", groups: ["deletion.operation.stuck_or_failed"] },

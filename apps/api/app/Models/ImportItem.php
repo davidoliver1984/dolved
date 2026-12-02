@@ -30,6 +30,10 @@ final class ImportItem extends Model
                 && $item->isDirty('replaced_by_import_item_id')) {
                 throw new LogicException('Import replacement lineage is set once.');
             }
+            if ($item->getRawOriginal('dismissed_at') !== null
+                && $item->isDirty(['dismissed_at', 'dismissed_by_user_id', 'dismissal_reason'])) {
+                throw new LogicException('Import item dismissal is immutable.');
+            }
             if ($item->replaced_by_import_item_id !== null
                 && (int) $item->replaced_by_import_item_id === (int) $item->id) {
                 throw new LogicException('An import item cannot replace itself.');
@@ -51,6 +55,7 @@ final class ImportItem extends Model
             'preflight_rejection_reason' => ImportPreflightRejectionReason::class,
             'match_status' => ImportMatchStatus::class,
             'size_bytes' => 'integer',
+            'dismissed_at' => 'immutable_datetime',
         ];
     }
 

@@ -36,6 +36,8 @@ final class ResolveDocumentGovernanceRecipients
             DocumentGovernanceEventKey::ImportItemProcessingFailed,
             DocumentGovernanceEventKey::ImportItemRequiresUserAction,
             DocumentGovernanceEventKey::ImportItemMatchAmbiguous,
+            DocumentGovernanceEventKey::PromotionCompleted,
+            DocumentGovernanceEventKey::PromotionFailed,
             DocumentGovernanceEventKey::GovernanceAuthorityApproaching,
             DocumentGovernanceEventKey::GovernanceAuthorityAttained => [],
             default => array_values(array_filter([(string) ($payload['initiating_user_public_id'] ?? '')])),

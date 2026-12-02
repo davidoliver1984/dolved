@@ -18,9 +18,10 @@ const configuration = {
   },
 };
 
-const { adoptImport, decideImport, getImportBatch, importMatches, listImportBatches, promoteImport, replaceImportFile } = vi.hoisted(() => ({
+const { adoptImport, decideImport, dismissExactDuplicate, getImportBatch, importMatches, listImportBatches, promoteImport, replaceImportFile } = vi.hoisted(() => ({
   adoptImport: vi.fn(async () => undefined),
   decideImport: vi.fn(async () => undefined),
+  dismissExactDuplicate: vi.fn(async () => undefined),
   getImportBatch: vi.fn<() => Promise<ImportBatch>>(),
   importMatches: vi.fn<() => Promise<ImportMatches>>(async () => ({
     profile_version: "import-match-v1",
@@ -39,6 +40,7 @@ vi.mock("@/lib/import-workflow", async () => {
     ...actual,
     adoptImport,
     decideImport,
+    dismissExactDuplicate,
     getImportBatch,
     importMatches,
     importConfiguration: vi.fn(async () => configuration),
@@ -106,9 +108,9 @@ describe("ImportWorkflow", () => {
     fireEvent.click(screen.getByRole("button", { name: /3 documents/ }));
 
     expect(screen.getAllByText("Indexing").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Current").length).toBeGreaterThan(0);
-    expect(screen.getByText("Indexed and current in the knowledge library.")).toBeTruthy();
+    expect(screen.getByText("Already added (1)")).toBeTruthy();
     expect(screen.getAllByText(/Indexing is continuing automatically/)).toHaveLength(2);
+    expect(screen.queryByText(/Stage \d of 6/)).toBeNull();
   });
 
   it("offers an explicit revised-decision adoption action for a terminal conflict", async () => {
@@ -162,7 +164,7 @@ describe("ImportWorkflow", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review match and metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review document" }));
     await waitFor(() => expect(screen.getByRole("group", { name: "Where does this document apply?" })).toBeTruthy());
     expect(screen.getByRole("dialog")).toBeTruthy();
 
@@ -192,7 +194,7 @@ describe("ImportWorkflow", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review match and metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review document" }));
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Save review" }));
 
@@ -222,7 +224,7 @@ describe("ImportWorkflow", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review match and metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review document" }));
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
 
     expect((screen.getByLabelText("Create a new document") as HTMLInputElement).checked).toBe(true);
@@ -247,14 +249,14 @@ describe("ImportWorkflow", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review match and metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review document" }));
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("stages a corrected replacement instead of promoting a duplicate", async () => {
+  it("opens the existing document or removes an exact duplicate without offering replacement", async () => {
     const duplicate: ImportBatch = {
       public_id: "batch-duplicate",
       status: "open",
@@ -279,13 +281,102 @@ describe("ImportWorkflow", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review match and metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review document" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Duplicate found" })).toBeTruthy());
-    const corrected = new File(["corrected"], "Policy corrected.pdf", { type: "application/pdf" });
-    fireEvent.change(screen.getByLabelText("Choose corrected file"), { target: { files: [corrected] } });
+    expect(screen.getByRole("link", { name: "Open existing document" }).getAttribute("href")).toBe("/app/workspaces/workspace-1/documents/families/family-existing");
+    expect(screen.queryByLabelText("Choose corrected file")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove from this import" }));
+
+    await waitFor(() => expect(dismissExactDuplicate).toHaveBeenCalledWith("workspace-1", "batch-duplicate", "item-duplicate"));
+    expect(replaceImportFile).not.toHaveBeenCalled();
+  });
+
+  it("offers a replacement only when source verification rejected the file", async () => {
+    const rejected: ImportBatch = {
+      public_id: "batch-rejected", status: "open", retention_expires_at: "2026-12-09T12:00:00Z", created_at: "2026-12-02T12:00:00Z",
+      items: [{
+        public_id: "item-rejected", filename: "Broken.pdf", declared_media_type: "application/pdf", size_bytes: 100,
+        preflight_status: "rejected", preflight_rejection_reason: "checksum_mismatch", match_status: "pending", decision_ready: false,
+        promotion: null, document: null,
+      }],
+    };
+    listImportBatches.mockResolvedValueOnce([rejected]);
+    getImportBatch.mockResolvedValue(rejected);
+    render(<ImportWorkflow workspacePublicId="workspace-1" />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /1 document/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
+    const corrected = new File(["corrected"], "Corrected.pdf", { type: "application/pdf" });
+    fireEvent.change(screen.getByLabelText("Choose a replacement file"), { target: { files: [corrected] } });
 
     await waitFor(() => expect(replaceImportFile).toHaveBeenCalledWith(
-      "workspace-1", "batch-duplicate", "item-duplicate", corrected, expect.any(Function),
+      "workspace-1", "batch-rejected", "item-rejected", corrected, expect.any(Function),
     ));
+  });
+
+  it("collapses replaced and removed attempts instead of rendering full duplicate cards", async () => {
+    const history: ImportBatch = {
+      public_id: "batch-history", status: "open", retention_expires_at: "2026-12-09T12:00:00Z", created_at: "2026-12-02T12:00:00Z",
+      items: [
+        { public_id: "item-replaced", filename: "Policy.pdf", declared_media_type: "application/pdf", size_bytes: 100, preflight_status: "verified", preflight_rejection_reason: null, match_status: "pending", replaced_by_import_item_public_id: "item-current", decision_ready: false, promotion: null, document: null },
+        { public_id: "item-removed", filename: "Policy.pdf", declared_media_type: "application/pdf", size_bytes: 100, preflight_status: "verified", preflight_rejection_reason: null, match_status: "pending", dismissed_at: "2026-12-02T12:05:00Z", dismissal_reason: "exact_duplicate", decision_ready: false, promotion: null, document: null },
+        { public_id: "item-current", filename: "Corrected.pdf", declared_media_type: "application/pdf", size_bytes: 100, preflight_status: "verified", preflight_rejection_reason: null, match_status: "pending", decision_ready: false, promotion: null, document: null },
+      ],
+    };
+    listImportBatches.mockResolvedValueOnce([history]);
+    render(<ImportWorkflow workspacePublicId="workspace-1" />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /2 documents/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /2 documents/ }));
+    expect(screen.getByText("Previous attempts (2)")).toBeTruthy();
+    expect(screen.getByText("Corrected.pdf")).toBeTruthy();
+  });
+
+  it("shows a clear final state with an expandable secure summary", async () => {
+    const complete: ImportBatch = {
+      public_id: "batch-complete", status: "resolved", retention_expires_at: "2026-12-09T12:00:00Z", created_at: "2026-12-02T12:00:00Z",
+      summary: { state: "complete", total: 2, added: 1, skipped: 1, checking: 0, waiting_for_review: 0, processing: 0, needs_attention: 0, previous_attempts: 0 },
+      items: [
+        { public_id: "item-added", filename: "Safeguarding.pdf", declared_media_type: "application/pdf", size_bytes: 100, preflight_status: "verified", preflight_rejection_reason: null, match_status: "resolved", decision_ready: true, promotion: { public_id: "promotion-added", status: "committed", reason: null }, document: { public_id: "document-added", status: "indexed", added_at: "2026-12-02T10:30:00Z" } },
+        { public_id: "item-skipped", filename: "Duplicate.pdf", declared_media_type: "application/pdf", size_bytes: 100, preflight_status: "verified", preflight_rejection_reason: null, match_status: "pending", dismissed_at: "2026-12-02T10:31:00Z", dismissal_reason: "exact_duplicate", decision_ready: false, promotion: null, document: null },
+      ],
+    };
+    listImportBatches.mockResolvedValueOnce([complete]);
+    render(<ImportWorkflow workspacePublicId="workspace-1" />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /2 documents/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /2 documents/ }));
+    expect(screen.getByRole("heading", { name: "Import complete" })).toBeTruthy();
+    expect(screen.getByText("1 added to the library · 1 skipped.")).toBeTruthy();
+    expect(screen.getByText("View summary")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View library" }).getAttribute("href")).toBe("/app/workspaces/workspace-1/documents");
+  });
+
+  it("moves directly to the next document after saving a review", async () => {
+    const item = (id: string, filename: string) => ({
+      public_id: id, filename, declared_media_type: "application/pdf", size_bytes: 100,
+      preflight_status: "verified" as const, preflight_rejection_reason: null, match_status: "pending" as const,
+      decision_ready: false, promotion: null, document: null,
+    });
+    const initial: ImportBatch = {
+      public_id: "batch-sequence", status: "open", retention_expires_at: "2026-12-09T12:00:00Z", created_at: "2026-12-02T12:00:00Z",
+      items: [item("item-first", "First.pdf"), item("item-second", "Second.pdf")],
+    };
+    const updated: ImportBatch = {
+      ...initial,
+      items: [{ ...item("item-first", "First.pdf"), decision_ready: true, match_status: "resolved", promotion: { public_id: "promotion-first", status: "reserved", reason: null } }, item("item-second", "Second.pdf")],
+    };
+    listImportBatches.mockResolvedValueOnce([initial]);
+    getImportBatch.mockResolvedValue(updated);
+    render(<ImportWorkflow workspacePublicId="workspace-1" />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /2 documents/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /2 documents/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Review document" })[0]);
+    await waitFor(() => expect(screen.getByText("Document 1 of 2. Save to continue automatically to the next document.")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Save review" }));
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Review Second.pdf" })).toBeTruthy());
+    expect(screen.getByText("Document 2 of 2. Save to continue automatically to the next document.")).toBeTruthy();
   });
 });

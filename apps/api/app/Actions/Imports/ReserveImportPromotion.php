@@ -32,7 +32,10 @@ final readonly class ReserveImportPromotion
         return DB::transaction(function () use ($item, $actor, $operation, $idempotencyKey): PromotionAttempt {
             $locked = ImportItem::query()->with(['batch', 'workspace', 'currentDecisionSnapshot'])->lockForUpdate()->findOrFail($item->id);
             $snapshot = $locked->currentDecisionSnapshot;
-            if ($snapshot === null || $locked->batch->retention_expires_at->isPast()
+            if ($snapshot === null
+                || $locked->dismissed_at !== null
+                || $locked->replaced_by_import_item_id !== null
+                || $locked->batch->retention_expires_at->isPast()
                 || ! $actor->workspaceMemberships()->where('workspace_id', $locked->workspace_id)->exists()) {
                 throw ImportPromotionException::conflict('promotion_not_ready');
             }

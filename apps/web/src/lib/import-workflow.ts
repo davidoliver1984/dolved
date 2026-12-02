@@ -21,15 +21,29 @@ export type ImportItem = {
   preflight_rejection_reason: string | null;
   match_status: "pending" | "resolved";
   replaced_by_import_item_public_id?: string | null;
+  dismissed_at?: string | null;
+  dismissal_reason?: string | null;
   decision_ready: boolean;
   promotion: null | { public_id: string; status: string; reason: string | null };
-  document: null | { public_id: string; status: string };
+  document: null | { public_id: string; status: string; added_at?: string };
+};
+export type ImportBatchSummary = {
+  state: "checking" | "waiting_for_review" | "indexing" | "needs_attention" | "complete";
+  total: number;
+  added: number;
+  skipped: number;
+  checking: number;
+  waiting_for_review: number;
+  processing: number;
+  needs_attention: number;
+  previous_attempts: number;
 };
 export type ImportBatch = {
   public_id: string;
   status: "open" | "resolved" | "expired";
   retention_expires_at: string;
   created_at: string;
+  summary?: ImportBatchSummary;
   items: ImportItem[];
 };
 export type ImportMatches = {
@@ -81,6 +95,9 @@ export async function replaceImportFile(workspaceId: string, batchId: string, it
     body: JSON.stringify({ filename: file.name, media_type: file.type, size_bytes: file.size }),
   })).data;
   await stageImportFile(workspaceId, batchId, replacement.item_public_id, file, replacement.upload, onProgress);
+}
+export async function dismissExactDuplicate(workspaceId: string, batchId: string, itemId: string): Promise<void> {
+  await apiFetch(`${root(workspaceId)}/${encodeURIComponent(batchId)}/items/${encodeURIComponent(itemId)}/dismiss`, { method: "POST" });
 }
 export async function importMatches(workspaceId: string, batchId: string, itemId: string): Promise<ImportMatches> {
   return (await apiFetch<{ data: ImportMatches }>(`${root(workspaceId)}/${encodeURIComponent(batchId)}/items/${encodeURIComponent(itemId)}/matches`)).data;

@@ -38,6 +38,7 @@ final readonly class FinalizeImportPromotion
         private RecordDocumentGovernanceEvent $events,
         private ChangeDocumentFamilyOwner $ownerChange,
         private ApproveDocumentVersion $approval,
+        private RecordImportBatchProcessingOutcome $batchOutcome,
     ) {}
 
     public function handle(PromotionAttempt $attempt, string $leaseToken, int $leaseGeneration): PromotionAttempt
@@ -45,7 +46,7 @@ final readonly class FinalizeImportPromotion
         $identity = PromotionAttempt::query()->with('item')->findOrFail($attempt->id);
         $checksum = (string) $identity->item->source_checksum_sha256;
 
-        return DB::transaction(function () use ($attempt, $leaseToken, $leaseGeneration, $checksum): PromotionAttempt {
+        $result = DB::transaction(function () use ($attempt, $leaseToken, $leaseGeneration, $checksum): PromotionAttempt {
             $this->checksumLocks->acquire($attempt->workspace_id, $checksum);
             $locked = PromotionAttempt::query()->with(['item.batch', 'decisionSnapshot', 'actor'])->lockForUpdate()->findOrFail($attempt->id);
             if (! $this->leaseIsCurrent($locked, $leaseToken, $leaseGeneration)) {
@@ -118,6 +119,9 @@ final readonly class FinalizeImportPromotion
 
             return $locked->refresh()->load('committedDocument');
         });
+        $this->batchOutcome->forPromotionAttempt($result);
+
+        return $result;
     }
 
     private function leaseIsCurrent(PromotionAttempt $attempt, string $token, int $generation): bool

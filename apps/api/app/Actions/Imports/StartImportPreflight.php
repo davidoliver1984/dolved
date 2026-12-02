@@ -31,6 +31,8 @@ final class StartImportPreflight
     {
         $item->loadMissing(['batch', 'workspace']);
         if ($item->preflight_status !== ImportPreflightStatus::Pending
+            || $item->dismissed_at !== null
+            || $item->replaced_by_import_item_id !== null
             || $item->batch->status === ImportBatchStatus::Expired
             || ! is_string($item->declared_media_type)
             || $item->declared_media_type === '') {
@@ -58,7 +60,10 @@ final class StartImportPreflight
 
         $attempt = DB::transaction(function () use ($item, $source, $token, $eventId, $correlationId, $local): ImportPreflightAttempt {
             $locked = ImportItem::query()->with(['batch', 'workspace'])->lockForUpdate()->findOrFail($item->id);
-            if ($locked->preflight_status !== ImportPreflightStatus::Pending || $locked->batch->status === ImportBatchStatus::Expired) {
+            if ($locked->preflight_status !== ImportPreflightStatus::Pending
+                || $locked->dismissed_at !== null
+                || $locked->replaced_by_import_item_id !== null
+                || $locked->batch->status === ImportBatchStatus::Expired) {
                 throw ImportPreflightException::conflict('preflight_not_eligible');
             }
             if (ImportPreflightAttempt::query()->where('import_item_id', $locked->id)->where('status', ImportPreflightAttemptStatus::Open->value)->exists()) {

@@ -31,6 +31,8 @@ final readonly class CreateImportDecisionSnapshot
             $locked = ImportItem::query()->with('batch')->lockForUpdate()->findOrFail($item->id);
             if ($locked->preflight_status !== ImportPreflightStatus::Verified
                 || $locked->match_status !== ImportMatchStatus::Resolved
+                || $locked->dismissed_at !== null
+                || $locked->replaced_by_import_item_id !== null
                 || $locked->batch->retention_expires_at->isPast()
                 || ! $this->authorised($locked, $actor)) {
                 throw ImportPromotionException::conflict('decision_not_permitted');

@@ -1,12 +1,14 @@
 "use client";
 
-import { Check, ChevronRight, CircleAlert, FileCheck2, FileSearch, FileUp, FolderInput, LoaderCircle, ShieldCheck, UploadCloud, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, CircleAlert, ExternalLink, FileCheck2, FileSearch, FileUp, FolderInput, LoaderCircle, ShieldCheck, UploadCloud, X } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "@/lib/api";
 import {
   adoptImport,
   createImportBatch,
   decideImport,
+  dismissExactDuplicate,
   getImportBatch,
   importConfiguration,
   importMatches,
@@ -20,6 +22,7 @@ import {
   type ImportDefinition,
   type ImportItem,
   type ImportMatches,
+  type ImportBatchSummary,
 } from "@/lib/import-workflow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,7 +40,7 @@ const stages = [
 ] as const;
 
 type SelectedFile = { file: File; progress: number; error: string | null };
-type ReviewState = { item: ImportItem; matches: ImportMatches; purpose: "decision" | "adoption" };
+type ReviewState = { item: ImportItem; matches: ImportMatches; purpose: "decision" | "adoption"; position: number; total: number };
 
 function itemStage(item: ImportItem): number {
   if (item.document?.status === "indexed") return 6;
@@ -48,6 +51,7 @@ function itemStage(item: ImportItem): number {
 }
 
 function itemStatus(item: ImportItem): { label: string; tone: "success" | "pending" | "destructive" | "unavailable" | "info" } {
+  if (item.dismissed_at) return { label: "Removed", tone: "unavailable" };
   if (item.replaced_by_import_item_public_id) return { label: "Replaced", tone: "unavailable" };
   if (item.preflight_status === "rejected") return { label: "Needs attention", tone: "destructive" };
   if (item.promotion?.status === "conflict" || item.promotion?.status === "failed") return { label: "Indexing stopped", tone: "destructive" };
@@ -56,6 +60,29 @@ function itemStatus(item: ImportItem): { label: string; tone: "success" | "pendi
   if (item.decision_ready) return { label: "Ready to index", tone: "info" };
   if (item.preflight_status === "verified") return { label: "Ready for review", tone: "info" };
   return { label: "Verifying", tone: "pending" };
+}
+
+function activeImportItems(batch: ImportBatch): ImportItem[] {
+  return batch.items.filter((item) => !item.replaced_by_import_item_public_id && !item.dismissed_at);
+}
+
+function batchSummary(batch: ImportBatch): ImportBatchSummary {
+  if (batch.summary) return batch.summary;
+  const active = activeImportItems(batch);
+  const skipped = batch.items.filter((item) => item.dismissed_at && !item.replaced_by_import_item_public_id).length;
+  const added = active.filter((item) => item.document?.status === "indexed").length;
+  const needsAttention = active.filter((item) => item.preflight_status === "rejected" || ["conflict", "failed", "abandoned", "expired"].includes(item.promotion?.status ?? "") || item.document?.status === "failed").length;
+  const waitingForReview = active.filter((item) => item.preflight_status === "verified" && !item.decision_ready && !item.promotion).length;
+  const checking = active.filter((item) => item.preflight_status === "pending").length;
+  const processing = Math.max(0, active.length - added - needsAttention - waitingForReview - checking);
+  const state = batch.status === "resolved" || (active.length > 0 && added === active.length)
+    ? "complete"
+    : needsAttention ? "needs_attention" : waitingForReview ? "waiting_for_review" : checking ? "checking" : "indexing";
+  return { state, total: active.length + skipped, added, skipped, checking, waiting_for_review: waitingForReview, processing, needs_attention: needsAttention, previous_attempts: batch.items.length - active.length - skipped };
+}
+
+function reviewableItems(batch: ImportBatch): ImportItem[] {
+  return activeImportItems(batch).filter((item) => item.preflight_status === "verified" && !item.decision_ready && !item.promotion && !item.document);
 }
 
 function nextDate(value: string | null): string {
@@ -143,7 +170,10 @@ export function ImportWorkflow({ workspacePublicId, initialBatchPublicId }: Read
 
   const openReview = async (item: ImportItem, purpose: ReviewState["purpose"] = "decision") => {
     setBusy(true); setError(null);
-    try { setReview({ item, matches: await importMatches(workspacePublicId, batch!.public_id, item.public_id), purpose }); }
+    try {
+      const queue = purpose === "decision" ? reviewableItems(batch!) : [item];
+      setReview({ item, matches: await importMatches(workspacePublicId, batch!.public_id, item.public_id), purpose, position: Math.max(1, queue.findIndex((candidate) => candidate.public_id === item.public_id) + 1), total: queue.length });
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Matching is not available yet."); }
     finally { setBusy(false); }
   };
@@ -157,13 +187,17 @@ export function ImportWorkflow({ workspacePublicId, initialBatchPublicId }: Read
         await decideImport(workspacePublicId, batch.public_id, review.item.public_id, definition);
         await promoteImport(workspacePublicId, batch.public_id, review.item.public_id);
       }
-      setReview(null);
-      setBatch(await getImportBatch(workspacePublicId, batch.public_id));
+      const updated = await getImportBatch(workspacePublicId, batch.public_id);
+      setBatch(updated);
+      const next = review.purpose === "decision" ? reviewableItems(updated).find((item) => item.public_id !== review.item.public_id) : undefined;
+      if (next) {
+        setReview({ item: next, matches: await importMatches(workspacePublicId, batch.public_id, next.public_id), purpose: "decision", position: Math.min(review.position + 1, review.total), total: review.total });
+      } else setReview(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The review could not be saved."); }
     finally { setBusy(false); }
   };
 
-  const replaceDuplicate = async (item: ImportItem, file: File) => {
+  const replaceRejectedSource = async (item: ImportItem, file: File) => {
     if (!batch || !configuration) return;
     const problem = validateDocumentFile(file, configuration);
     if (problem) { setError(problem); return; }
@@ -176,11 +210,22 @@ export function ImportWorkflow({ workspacePublicId, initialBatchPublicId }: Read
     finally { setBusy(false); }
   };
 
+  const dismissDuplicate = async (item: ImportItem) => {
+    if (!batch) return;
+    setBusy(true); setError(null);
+    try {
+      await dismissExactDuplicate(workspacePublicId, batch.public_id, item.public_id);
+      setReview(null);
+      setBatch(await getImportBatch(workspacePublicId, batch.public_id));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The duplicate could not be removed from this import."); }
+    finally { setBusy(false); }
+  };
+
   if (!configuration) return <Card><CardContent className="flex min-h-48 items-center justify-center gap-3"><LoaderCircle className="animate-spin text-brand" />Loading import workspace…</CardContent></Card>;
 
   return <div className="grid gap-6">
     <ol aria-label="Import stages" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-      {stages.map(([label, Icon], index) => <li className={cn("flex items-center gap-2 rounded-xl border border-transparent bg-surface-muted px-3 py-3 text-sm font-semibold text-foreground-muted", (batch ? Math.max(...batch.items.map(itemStage), 1) : files.length ? 1 : 0) >= index + 1 && "border-brand/40 bg-brand-soft text-brand-strong shadow-panel")} key={label}><span className="grid size-7 place-items-center rounded-lg bg-surface-raised"><Icon className="size-4" /></span>{label}</li>)}
+      {stages.map(([label, Icon], index) => <li className={cn("flex items-center gap-2 rounded-xl border border-transparent bg-surface-muted px-3 py-3 text-sm font-semibold text-foreground-muted", (batch ? Math.max(...activeImportItems(batch).map(itemStage), 1) : files.length ? 1 : 0) >= index + 1 && "border-brand/40 bg-brand-soft text-brand-strong shadow-panel")} key={label}><span className="grid size-7 place-items-center rounded-lg bg-surface-raised"><Icon className="size-4" /></span>{label}</li>)}
     </ol>
 
     {error ? <Notice tone="destructive"><div className="flex items-start gap-2"><CircleAlert className="mt-0.5 size-4 shrink-0" /><span>{error}</span></div></Notice> : null}
@@ -193,27 +238,40 @@ export function ImportWorkflow({ workspacePublicId, initialBatchPublicId }: Read
         </div>
         {files.length ? <div className="grid gap-3"><div className="flex items-center justify-between"><strong>{files.length} file{files.length === 1 ? "" : "s"} selected</strong><Button onClick={() => setFiles([])} size="sm" variant="ghost"><X />Clear</Button></div>{files.map(({ file, progress, error: itemError }) => <div className="rounded-lg border border-border bg-surface p-4" key={`${file.name}-${file.size}`}><div className="flex justify-between gap-3"><span className="min-w-0 truncate font-medium">{file.name}</span><span className="text-sm text-foreground-muted">{(file.size / 1024).toFixed(1)} KB</span></div>{progress ? <progress className="mt-3 h-2 w-full accent-brand" max="100" value={progress}>{progress}%</progress> : null}{itemError ? <p className="mt-2 text-sm text-destructive">{itemError}</p> : null}</div>)}<Button disabled={busy} onClick={begin}>{busy ? <LoaderCircle className="animate-spin" /> : <ChevronRight />}Stage and verify {files.length === 1 ? "document" : `${files.length} documents`}</Button></div> : null}
       </CardContent>
-    </Card> : <ActiveBatch batch={batch} busy={busy} onAdopt={(item) => openReview(item, "adoption")} onNew={() => { setBatch(null); setFiles([]); setReview(null); }} onReview={openReview} />}
+    </Card> : <ActiveBatch accepted={accepted} batch={batch} busy={busy} onAdopt={(item) => openReview(item, "adoption")} onNew={() => { setBatch(null); setFiles([]); setReview(null); }} onReplace={replaceRejectedSource} onReview={openReview} workspacePublicId={workspacePublicId} />}
 
     {review ? <Dialog onOpenChange={(open) => { if (!open) setReview(null); }} open>
       <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto p-0">
         <DialogHeader className="sr-only">
-          <DialogTitle>{review.purpose === "adoption" ? "Review and resolve" : "Review match and metadata"}</DialogTitle>
+          <DialogTitle>{review.purpose === "adoption" ? "Review and resolve" : "Review document"}</DialogTitle>
           <DialogDescription>Confirm whether this is a new document or a new version, then check its details and locations.</DialogDescription>
         </DialogHeader>
-        <ReviewPanel accepted={accepted} configuration={configuration} matches={review.matches} item={review.item} onCancel={() => setReview(null)} onReplace={replaceDuplicate} onSubmit={submitReview} purpose={review.purpose} />
+        <ReviewPanel busy={busy} configuration={configuration} matches={review.matches} item={review.item} onCancel={() => setReview(null)} onDismiss={dismissDuplicate} onSubmit={submitReview} position={review.position} purpose={review.purpose} total={review.total} workspacePublicId={workspacePublicId} />
       </DialogContent>
     </Dialog> : null}
 
-    {batches.length ? <Card><CardHeader><CardTitle>Recent imports</CardTitle><CardDescription>Resume an unfinished batch or review completed indexing.</CardDescription></CardHeader><CardContent className="grid gap-2">{batches.slice(0, 6).map((candidate) => <button className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/60 px-4 text-left transition-colors hover:border-brand/30 hover:bg-surface-raised" key={candidate.public_id} onClick={() => { setBatch(candidate); setReview(null); }} type="button"><span><strong>{candidate.items.length} document{candidate.items.length === 1 ? "" : "s"}</strong><span className="ml-2 text-sm text-foreground-muted">{new Date(candidate.created_at).toLocaleDateString()}</span></span><StatusBadge status={candidate.items.every((item) => item.document?.status === "indexed") ? "success" : "pending"}>{candidate.items.every((item) => item.document?.status === "indexed") ? "Indexed" : "In progress"}</StatusBadge></button>)}</CardContent></Card> : null}
+    {batches.length ? <Card><CardHeader><CardTitle>Recent imports</CardTitle><CardDescription>Resume an unfinished import or open its final summary.</CardDescription></CardHeader><CardContent className="grid gap-2">{batches.slice(0, 6).map((candidate) => { const summary = batchSummary(candidate); const complete = summary.state === "complete"; const attention = summary.state === "needs_attention"; return <button className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/60 px-4 text-left transition-colors hover:border-brand/30 hover:bg-surface-raised" key={candidate.public_id} onClick={() => { setBatch(candidate); setReview(null); }} type="button"><span><strong>{summary.total} document{summary.total === 1 ? "" : "s"}</strong><span className="ml-2 text-sm text-foreground-muted">{new Date(candidate.created_at).toLocaleDateString()}</span></span><StatusBadge status={complete ? "success" : attention ? "destructive" : "pending"}>{complete ? "Complete" : attention ? "Needs attention" : "In progress"}</StatusBadge></button>; })}</CardContent></Card> : null}
   </div>;
 }
 
-function ActiveBatch({ batch, busy, onAdopt, onNew, onReview }: Readonly<{ batch: ImportBatch; busy: boolean; onAdopt: (item: ImportItem) => void; onNew: () => void; onReview: (item: ImportItem) => void }>) {
-  return <Card><CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between"><div><CardTitle>Import in progress</CardTitle><CardDescription>Review each document once. After saving, indexing continues automatically and exceptions return here for attention.</CardDescription></div><Button onClick={onNew} size="sm" variant="outline"><FileUp />New import</Button></CardHeader><CardContent><ul className="grid gap-3">{batch.items.map((item) => { const status = itemStatus(item); const active = !item.replaced_by_import_item_public_id; return <li className="rounded-xl border border-border bg-surface p-4" key={item.public_id}><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><strong className="block truncate">{item.filename}</strong><p className="mt-1 text-sm text-foreground-muted">Stage {itemStage(item)} of 6 · {status.label}</p></div><StatusBadge status={status.tone}>{status.label}</StatusBadge></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-raised"><span className="block h-full bg-brand transition-[width]" style={{ width: `${Math.round(itemStage(item) / 6 * 100)}%` }} /></div>{active && item.preflight_status === "rejected" ? <Notice className="mt-4" tone="destructive">This source could not be verified: {item.preflight_rejection_reason?.replaceAll("_", " ")}.</Notice> : null}{active && item.preflight_status === "verified" && !item.decision_ready ? <Button className="mt-4" disabled={busy} onClick={() => onReview(item)} size="sm"><FileSearch />Review match and metadata</Button> : null}{active && item.promotion?.reason ? <><Notice className="mt-4" tone="destructive">{promotionProblem(item.promotion.reason)}</Notice>{item.promotion.status === "conflict" ? <Button className="mt-3" disabled={busy} onClick={() => onAdopt(item)} size="sm" variant="outline"><FileSearch />Review and resolve</Button> : null}</> : null}{item.document ? <p className="mt-4 text-sm text-foreground-muted">{item.document.status === "indexed" ? "Indexed and current in the knowledge library." : "Indexing is continuing automatically. You can leave this page and return later."}</p> : null}</li>; })}</ul></CardContent></Card>;
+function ActiveBatch({ accepted, batch, busy, onAdopt, onNew, onReplace, onReview, workspacePublicId }: Readonly<{ accepted: string; batch: ImportBatch; busy: boolean; onAdopt: (item: ImportItem) => void; onNew: () => void; onReplace: (item: ImportItem, file: File) => void; onReview: (item: ImportItem) => void; workspacePublicId: string }>) {
+  const active = activeImportItems(batch);
+  const previous = batch.items.filter((item) => !active.includes(item));
+  const completionPrevious = previous.filter((item) => Boolean(item.replaced_by_import_item_public_id));
+  const summary = batchSummary(batch);
+  const visible = active.filter((item) => item.document?.status !== "indexed");
+  const heading = summary.state === "needs_attention" ? "Import needs attention" : summary.state === "waiting_for_review" ? "Review documents" : summary.state === "checking" ? "Checking documents" : "Adding documents to the library";
+
+  if (summary.state === "complete") return <Card className="border-success/40"><CardContent className="grid justify-items-center gap-5 py-10 text-center"><span className="grid size-16 place-items-center rounded-full bg-success/15 text-success"><CheckCircle2 className="size-9" /></span><div><CardTitle>Import complete</CardTitle><CardDescription className="mt-2">{summary.added} added to the library{summary.skipped ? ` · ${summary.skipped} skipped` : ""}.</CardDescription></div><div className="flex flex-wrap justify-center gap-3"><Link className={buttonVariants()} href={`/app/workspaces/${workspacePublicId}/documents`}>View library</Link><Button onClick={onNew} variant="outline"><FileUp />Import more documents</Button></div><details className="w-full rounded-xl border border-border bg-surface-muted/50 p-4 text-left"><summary className="cursor-pointer font-semibold">View summary</summary><ul className="mt-3 divide-y divide-border">{batch.items.filter((item) => !item.replaced_by_import_item_public_id).map((item) => { const status = itemStatus(item); return <li className="grid gap-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4" key={item.public_id}><span className="truncate font-medium">{item.filename}</span><StatusBadge status={status.tone}>{status.label}</StatusBadge><span className="text-sm text-foreground-muted">{item.document?.added_at ? new Date(item.document.added_at).toLocaleDateString() : "Not added"}</span></li>; })}</ul></details>{completionPrevious.length ? <PreviousAttempts items={completionPrevious} /> : null}</CardContent></Card>;
+
+  return <Card><CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between"><div><CardTitle>{heading}</CardTitle><CardDescription>{summary.state === "needs_attention" ? `${summary.needs_attention} document${summary.needs_attention === 1 ? "" : "s"} need a decision before this import can finish.` : summary.state === "waiting_for_review" ? `${summary.waiting_for_review} document${summary.waiting_for_review === 1 ? "" : "s"} ready to review. Saving moves automatically to the next one.` : "You can leave this page while processing continues and return from Recent imports."}</CardDescription></div><Button onClick={onNew} size="sm" variant="outline"><FileUp />New import</Button></CardHeader><CardContent>{summary.state === "needs_attention" ? <Notice className="mb-4" tone="warning">The documents already added are safe. Resolve the items below to complete this import.</Notice> : null}{visible.length ? <ul className="grid gap-3">{visible.map((item) => { const status = itemStatus(item); return <li className="rounded-xl border border-border bg-surface p-4" key={item.public_id}><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><strong className="block truncate">{item.filename}</strong><p className="mt-1 text-sm text-foreground-muted">{status.label}</p></div><StatusBadge status={status.tone}>{status.label}</StatusBadge></div>{item.preflight_status === "rejected" ? <><Notice className="mt-4" tone="destructive">This source could not be verified: {item.preflight_rejection_reason?.replaceAll("_", " ")}.</Notice><label className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-3 cursor-pointer")} htmlFor={`replacement-${item.public_id}`}><FileUp />Choose a replacement file</label><input accept={accepted} className="sr-only" id={`replacement-${item.public_id}`} onChange={(event) => { const file = event.target.files?.[0]; if (file) onReplace(item, file); event.target.value = ""; }} type="file" /></> : null}{item.preflight_status === "verified" && !item.decision_ready ? <Button className="mt-4" disabled={busy} onClick={() => onReview(item)} size="sm"><FileSearch />Review document</Button> : null}{item.promotion?.reason ? <><Notice className="mt-4" tone="destructive">{promotionProblem(item.promotion.reason)}</Notice>{item.promotion.status === "conflict" ? <Button className="mt-3" disabled={busy} onClick={() => onAdopt(item)} size="sm" variant="outline"><FileSearch />Review and resolve</Button> : null}</> : null}{item.document ? <p className="mt-4 text-sm text-foreground-muted">Indexing is continuing automatically.</p> : null}</li>; })}</ul> : <Notice tone="info">Processing is continuing automatically.</Notice>}{summary.added ? <details className="mt-4 rounded-xl border border-border bg-surface-muted/50 p-4"><summary className="cursor-pointer font-semibold">Already added ({summary.added})</summary><ul className="mt-3 grid gap-2">{active.filter((item) => item.document?.status === "indexed").map((item) => <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-sm" key={item.public_id}><span className="min-w-0 truncate">{item.filename}</span><StatusBadge status="success">Added</StatusBadge></li>)}</ul></details> : null}{previous.length ? <PreviousAttempts items={previous} /> : null}</CardContent></Card>;
 }
 
-function ReviewPanel({ accepted, configuration, item, matches, onCancel, onReplace, onSubmit, purpose }: Readonly<{ accepted: string; configuration: ImportConfiguration; item: ImportItem; matches: ImportMatches; onCancel: () => void; onReplace: (item: ImportItem, file: File) => void; onSubmit: (definition: ImportDefinition) => void; purpose: ReviewState["purpose"] }>) {
+function PreviousAttempts({ items }: Readonly<{ items: ImportItem[] }>) {
+  return <details className="mt-4 w-full rounded-xl border border-border bg-surface-muted/50 p-4 text-left"><summary className="cursor-pointer font-semibold">Previous attempts ({items.length})</summary><ul className="mt-3 grid gap-2">{items.map((item) => { const status = itemStatus(item); return <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-sm" key={item.public_id}><span className="min-w-0 truncate">{item.filename}</span><StatusBadge status={status.tone}>{status.label}</StatusBadge></li>; })}</ul></details>;
+}
+
+function ReviewPanel({ busy, configuration, item, matches, onCancel, onDismiss, onSubmit, position, purpose, total, workspacePublicId }: Readonly<{ busy: boolean; configuration: ImportConfiguration; item: ImportItem; matches: ImportMatches; onCancel: () => void; onDismiss: (item: ImportItem) => void; onSubmit: (definition: ImportDefinition) => void; position: number; purpose: ReviewState["purpose"]; total: number; workspacePublicId: string }>) {
   const exactTitleCandidate = matches.family_candidates.find((candidate) => candidate.score_basis_points === 10_000);
   const [mode, setMode] = useState<"new" | "successor">(exactTitleCandidate ? "successor" : "new");
   const [familyId, setFamilyId] = useState(exactTitleCandidate?.family_id ?? "");
@@ -228,14 +286,14 @@ function ReviewPanel({ accepted, configuration, item, matches, onCancel, onRepla
   const minimumEffectiveFrom = mode === "successor" ? nextDate(selectedCandidate?.current_effective_from ?? null) : undefined;
   const effectiveDateInvalid = Boolean(minimumEffectiveFrom && effectiveFrom < minimumEffectiveFrom);
 
-  if (matches.exact_live_duplicates.length) return <Card className="border-0"><CardHeader className="pr-16"><CardTitle>Duplicate found</CardTitle><CardDescription>{item.filename} has the same contents as a document already in the library, so a second copy will not be added.</CardDescription></CardHeader><CardContent><Notice tone="warning">An identical document is already in the library. To change its locations, open the existing document and choose Edit locations.</Notice><div className="mt-4 flex flex-wrap gap-3"><label className={cn(buttonVariants({ variant: "secondary" }), "cursor-pointer")} htmlFor={`replacement-${item.public_id}`}><FileUp />Choose corrected file</label><input accept={accepted} className="sr-only" id={`replacement-${item.public_id}`} onChange={(event) => { const file = event.target.files?.[0]; if (file) onReplace(item, file); event.target.value = ""; }} type="file" /><Button onClick={onCancel} variant="outline">Close review</Button></div></CardContent></Card>;
+  if (matches.exact_live_duplicates.length) { const existing = matches.exact_live_duplicates[0]; return <Card className="border-0"><CardHeader className="pr-16"><CardTitle>Duplicate found</CardTitle><CardDescription>{item.filename} is identical to a document already in the library. No second copy has been added.</CardDescription></CardHeader><CardContent><Notice tone="warning">Open the existing document to review or update its details. If you selected the wrong file, remove this item and start a new import with the correct file.</Notice><div className="mt-4 flex flex-wrap gap-3"><Link className={buttonVariants({ variant: "secondary" })} href={`/app/workspaces/${workspacePublicId}/documents/families/${existing.family_id}`}><ExternalLink />Open existing document</Link><Button disabled={busy} onClick={() => onDismiss(item)} variant="destructive">Remove from this import</Button><Button onClick={onCancel} variant="outline">Close review</Button></div></CardContent></Card>; }
 
   const definition: ImportDefinition = {
     family: mode === "new" ? { mode: "new", title } : { mode: "successor", family_public_id: familyId },
     metadata: { category_public_id: categoryId || null, description: description || null, owner_user_public_id: ownerId, publisher_label: null, review_due_date: null, source_url: null, tag_public_ids: [] },
     applicability: { location_public_ids: applicabilityMode === "selected" ? locationIds : [] }, effective_from: effectiveFrom,
   };
-  return <Card className="border-0"><CardHeader className="pr-16"><CardTitle>{purpose === "adoption" ? "Review and resolve" : "Review"} {item.filename}</CardTitle><CardDescription>{purpose === "adoption" ? "Review the details and restart indexing." : "Choose whether this is a new document or a new version, then confirm the essential details."}</CardDescription></CardHeader><CardContent className="grid gap-5"><div className="grid gap-3 rounded-xl border border-border bg-surface p-4"><strong>Document or version</strong>{matches.family_candidates.length ? <div className="grid gap-2">{matches.family_candidates.map((candidate) => <div className="flex items-start gap-3 rounded-lg border border-border p-3" key={candidate.family_id}><input aria-label={`Add as a new version of ${candidate.title}`} checked={mode === "successor" && familyId === candidate.family_id} name="family" onChange={() => { setMode("successor"); setFamilyId(candidate.family_id); setEffectiveFrom(nextDate(candidate.current_effective_from)); }} type="radio" /><span><strong>{candidate.title}</strong><span className="block text-sm text-foreground-muted">Possible existing document · {Math.round(candidate.score_basis_points / 100)}% filename/title match</span></span></div>)}</div> : null}<div className="flex items-start gap-3 rounded-lg border border-border p-3"><input aria-label="Create a new document" checked={mode === "new"} name="family" onChange={() => { setMode("new"); setEffectiveFrom(nextDate(null)); }} type="radio" /><span><strong>Create a new document</strong><span className="block text-sm text-foreground-muted">Use this when the file is not an update to an existing document.</span></span></div></div>
+  return <Card className="border-0"><CardHeader className="pr-16"><CardTitle>{purpose === "adoption" ? "Review and resolve" : "Review"} {item.filename}</CardTitle><CardDescription>{purpose === "adoption" ? "Review the details and restart indexing." : `Document ${position} of ${total}. Save to continue automatically to the next document.`}</CardDescription></CardHeader><CardContent className="grid gap-5"><div className="grid gap-3 rounded-xl border border-border bg-surface p-4"><strong>Document or version</strong>{matches.family_candidates.length ? <div className="grid gap-2">{matches.family_candidates.map((candidate) => <div className="flex items-start gap-3 rounded-lg border border-border p-3" key={candidate.family_id}><input aria-label={`Add as a new version of ${candidate.title}`} checked={mode === "successor" && familyId === candidate.family_id} name="family" onChange={() => { setMode("successor"); setFamilyId(candidate.family_id); setEffectiveFrom(nextDate(candidate.current_effective_from)); }} type="radio" /><span><strong>{candidate.title}</strong><span className="block text-sm text-foreground-muted">Possible existing document · {Math.round(candidate.score_basis_points / 100)}% filename/title match</span></span></div>)}</div> : null}<div className="flex items-start gap-3 rounded-lg border border-border p-3"><input aria-label="Create a new document" checked={mode === "new"} name="family" onChange={() => { setMode("new"); setEffectiveFrom(nextDate(null)); }} type="radio" /><span><strong>Create a new document</strong><span className="block text-sm text-foreground-muted">Use this when the file is not an update to an existing document.</span></span></div></div>
     {mode === "new" ? <FormField id="import-family-title" label="Family title"><Input onChange={(event) => setTitle(event.target.value)} value={title} /></FormField> : null}
     <FormField help="Optional" id="import-description" label="Description"><Textarea onChange={(event) => setDescription(event.target.value)} value={description} /></FormField>
     <div className="grid gap-4 sm:grid-cols-3"><FormField id="import-owner" label="Owner"><select className="min-h-11 rounded-md border border-input bg-background px-3" onChange={(event) => setOwnerId(event.target.value)} value={ownerId}>{configuration.review_options.owners.map((option) => <option key={option.public_id} value={option.public_id}>{option.name}</option>)}</select></FormField><FormField help="Optional" id="import-category" label="Category"><select className="min-h-11 rounded-md border border-input bg-background px-3" onChange={(event) => setCategoryId(event.target.value)} value={categoryId}><option value="">Uncategorised</option>{configuration.review_options.categories.map((option) => <option key={option.public_id} value={option.public_id}>{option.name}</option>)}</select></FormField><FormField help={effectiveDateInvalid ? `Choose ${minimumEffectiveFrom} or later.` : mode === "successor" ? "Must be later than the current version." : undefined} id="import-effective-from" label="Effective from"><Input min={minimumEffectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} type="date" value={effectiveFrom} /></FormField></div>

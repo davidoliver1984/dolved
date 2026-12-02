@@ -34,6 +34,8 @@ final readonly class AssessImportItemMatches
     public function handle(ImportItem $item): array
     {
         if ($item->preflight_status !== ImportPreflightStatus::Verified
+            || $item->dismissed_at !== null
+            || $item->replaced_by_import_item_id !== null
             || ! is_string($item->source_checksum_sha256)
             || ! is_string($item->source_filename)
             || $item->source_filename === '') {

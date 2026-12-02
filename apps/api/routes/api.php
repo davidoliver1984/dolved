@@ -220,6 +220,7 @@ Route::middleware(['auth:sanctum', 'account.enabled', 'verified'])->group(functi
     Route::get('/workspaces/{workspacePublicId}/imports/{batchPublicId}', [ImportWorkflowController::class, 'show']);
     Route::post('/workspaces/{workspacePublicId}/imports/{batchPublicId}/items/{itemPublicId}/uploaded', [ImportWorkflowController::class, 'uploaded']);
     Route::post('/workspaces/{workspacePublicId}/imports/{batchPublicId}/items/{itemPublicId}/replacements', [ImportWorkflowController::class, 'replace']);
+    Route::post('/workspaces/{workspacePublicId}/imports/{batchPublicId}/items/{itemPublicId}/dismiss', [ImportWorkflowController::class, 'dismiss']);
     Route::get('/workspaces/{workspacePublicId}/imports/{batchPublicId}/items/{itemPublicId}/matches', [ImportWorkflowController::class, 'matches']);
     Route::post('/workspaces/{workspacePublicId}/imports/{batchPublicId}/items/{itemPublicId}/decision', [ImportWorkflowController::class, 'decide']);
     Route::post('/workspaces/{workspacePublicId}/imports/{batchPublicId}/items/{itemPublicId}/promotions', [ImportWorkflowController::class, 'promote']);

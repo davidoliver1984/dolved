@@ -7,13 +7,13 @@ namespace App\Actions\Imports;
 use App\Enums\ImportBatchStatus;
 use App\Enums\ImportMatchStatus;
 use App\Enums\ImportPreflightStatus;
+use App\Exceptions\ImportPreflightException;
 use App\Models\ImportBatch;
 use App\Models\ImportItem;
 use App\Models\Workspace;
 use App\Services\Documents\ImportStagingStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 final readonly class ReplaceImportItem
 {
@@ -29,10 +29,13 @@ final readonly class ReplaceImportItem
             if ($locked->workspace_id !== $workspace->id
                 || $batch->workspace_id !== $workspace->id
                 || $batch->status !== ImportBatchStatus::Open
+                || $batch->retention_expires_at->isPast()
+                || $locked->preflight_status !== ImportPreflightStatus::Rejected
                 || $locked->replaced_by_import_item_id !== null
+                || $locked->dismissed_at !== null
                 || $locked->promotionAttempts()->exists()
                 || $batch->items()->count() >= 50) {
-                throw new RuntimeException('This import item cannot be replaced.');
+                throw ImportPreflightException::conflict('replacement_not_eligible');
             }
 
             $publicId = (string) Str::uuid();

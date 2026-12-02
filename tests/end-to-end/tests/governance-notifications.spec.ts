@@ -88,7 +88,7 @@ test("connects import exceptions, governance reminders, inbox and actionable wor
   ]);
   await page.getByRole("button", { name: "Stage and verify 2 documents" }).click();
   await expect(page.getByText("Needs attention", { exact: true }).first()).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByRole("button", { name: "Review match and metadata" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review document" })).toBeVisible();
 
   drainGovernanceQueue();
   const bell = page.getByRole("button", { name: /unread notification/ });
@@ -99,7 +99,7 @@ test("connects import exceptions, governance reminders, inbox and actionable wor
   await importNotification.click();
   await expect(page).toHaveURL(new RegExp(`${importsPath.replaceAll("/", "\\/")}\\?batch=`));
   await page.getByRole("button", { name: "Close notifications" }).click();
-  await expect(page.getByRole("heading", { name: "Import in progress" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import needs attention" })).toBeVisible();
 
   await page.goto(`/app/workspaces/${identity.workspace_public_id}/documents/attention`);
   const importCard = page.locator("article, [data-slot=card]").filter({ hasText: "Imports needing attention" });
@@ -108,10 +108,9 @@ test("connects import exceptions, governance reminders, inbox and actionable wor
   await expect(page).toHaveURL(importsPath);
 
   await page.getByRole("button", { name: /2 documents/ }).first().click();
-  await page.getByRole("button", { name: "Review match and metadata" }).click();
+  await page.getByRole("button", { name: "Review document" }).click();
   await page.getByRole("button", { name: "Save review" }).click();
-  await page.getByRole("button", { name: "Promote to Library" }).click();
-  await expect(page.getByText("Indexed", { exact: true }).first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Already added (1)")).toBeVisible({ timeout: 120_000 });
 
   const response = await page.request.get(
     `${apiBaseUrl}/api/workspaces/${identity.workspace_public_id}/documents?per_page=20`,

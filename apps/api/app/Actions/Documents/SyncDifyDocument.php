@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Documents;
 
+use App\Actions\Imports\RecordImportBatchProcessingOutcome;
 use App\Enums\ChecksumVerificationStatus;
 use App\Enums\DocumentApplicabilityScope;
 use App\Enums\DocumentGovernanceStatus;
@@ -23,6 +24,7 @@ final readonly class SyncDifyDocument
         private DifyKnowledgeClient $dify,
         private DocumentObjectStorage $storage,
         private DocumentAuthorityTimeline $timeline,
+        private RecordImportBatchProcessingOutcome $batchOutcome,
     ) {}
 
     /** Returns false while Dify indexing is still in progress. */
@@ -64,8 +66,16 @@ final readonly class SyncDifyDocument
         }
 
         $complete = true;
-        foreach ($scopeKeys as $scopeKey) {
-            $complete = $this->syncScope($document, $workspaceBinding, $scopeKey) && $complete;
+        try {
+            foreach ($scopeKeys as $scopeKey) {
+                $complete = $this->syncScope($document, $workspaceBinding, $scopeKey) && $complete;
+            }
+        } catch (Throwable $exception) {
+            if ($document->refresh()->status === DocumentStatus::Failed) {
+                $this->batchOutcome->forDocument($document);
+            }
+
+            throw $exception;
         }
         $this->disableBindings($document->difyBindings()->whereNotIn('scope_key', $scopeKeys)->get());
 
@@ -77,6 +87,9 @@ final readonly class SyncDifyDocument
                 'failure_category' => null,
                 'failure_message' => null,
             ])->save();
+            $this->batchOutcome->forDocument($document);
+        } elseif ($document->status === DocumentStatus::Failed) {
+            $this->batchOutcome->forDocument($document);
         }
 
         return $complete;
