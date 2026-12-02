@@ -320,7 +320,10 @@ describe("ImportWorkflow", () => {
     fireEvent.click(screen.getByRole("button", { name: /1 document/ }));
     fireEvent.click(screen.getByRole("button", { name: "Review document" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Duplicate found" })).toBeTruthy());
-    expect(screen.getByRole("link", { name: "Open existing document" }).getAttribute("href")).toBe("/app/workspaces/workspace-1/documents/families/family-existing");
+    const existingDocument = screen.getByRole("link", { name: "Open existing document" });
+    expect(existingDocument.getAttribute("href")).toBe("/source-preview/workspaces/workspace-1/documents/document-existing");
+    expect(existingDocument.getAttribute("target")).toBe("_blank");
+    expect(existingDocument.getAttribute("rel")).toBe("noopener noreferrer");
     expect(screen.queryByLabelText("Choose corrected file")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove from this import" }));
 
