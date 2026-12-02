@@ -992,3 +992,41 @@ completed jobs, HTTPS boundaries, exact backplane and neighbouring-service count
 retained Dify API remained healthy with zero restarts and its original start time. No
 retrieval, generation or provider call was made; Dify workflow, model, retrieval settings
 and corpus were untouched.
+
+### Standalone duplicate-document preview — 2 December 2026
+
+Main revision `918d4e0dbd8158b0864e4cb35f798c604bcad7f8` was deployed through the
+normal production Compose workflow. The duplicate-review action now opens the exact existing
+document in a separate browser tab or window, using a shell-free authorised-source preview,
+so an administrator can inspect it without leaving or losing the import review. The preview
+retains the existing authenticated workspace and document access checks and exposes only the
+source pane rather than the application navigation.
+
+Focused verification passed 20 web tests covering the import workflow, the standalone
+preview and the existing document source route. TypeScript, targeted ESLint and diff checks
+also passed. The first isolated test invocation encountered only a host/container optional
+native-module architecture mismatch; the container-native rerun passed completely.
+
+The API, worker and scheduler use `dolved-api:918d4e0`, image ID
+`sha256:a2f2474b67a9578b4e50fbccf16989300622312ce50f4a0e9f025f35dc38a937`.
+The web uses `dolved-web:918d4e0`, image ID
+`sha256:04ec4e8e9b770d84c76cf441f64fee10c71ffe9cb900311ca1a5cb0259e2a5b6`.
+All four application containers carry the exact OCI revision and are running without an
+OOM flag or restart. Migration and storage-init exited successfully. Public web and API
+HTTPS checks returned 200, the storage boundary returned 403, and the private backplane
+contained only Dify nginx plus the Dolved API and worker. Dolved-to-Dify private reachability
+passed. Dify nginx remained loopback-bound and the plugin daemon published no host port.
+Famvam remained at 13 running containers and its public endpoint returned 200.
+
+The restricted pre-deployment backup is
+`/srv/dolved-pilot/backups/20261202-standalone-preview-predeploy`. It contains fresh Dolved
+and Dify logical database dumps, the Dolved object-store volume, protected environment
+configuration, the previous Compose definition and prior application-container identities.
+Every checksum entry verified; the checksum-manifest SHA-256 is
+`0b7110bc8236746c8bba8f3364f141e32f0f43bd155b1323c308362390308eee`.
+
+The static provider-free preflight and bounded direct post-deployment checks passed. The
+retained Dify API remained healthy with zero restarts and its original start time; its known
+historical `OOMKilled=true` flag is unchanged. No ingestion, retrieval, generation or
+provider call was made. Dify workflow, model, retrieval settings and corpus were untouched,
+and Famvam was not changed.
