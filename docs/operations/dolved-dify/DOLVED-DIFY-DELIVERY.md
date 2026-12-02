@@ -904,3 +904,50 @@ production dataset restored to 11 enabled documents / 248 completed searchable s
 The retained Dify API remained healthy with zero restarts and its original start time. Its
 known historical `OOMKilled=true` flag is unchanged. No retrieval, generation or provider
 call was made; Dify workflow, model, retrieval settings and configuration were untouched.
+
+### Administration and import-panel refinement — 2 December 2026
+
+Main revision `aef0b0bd4b4aed6e1d2306c2e58d7b4a0616c6dd` was deployed through the
+normal production Compose workflow. It removes the owner-only page warning about leaving
+the workspace, makes Recent imports collapsed by default with an accessible expandable
+header, and places Subjects, Potential content gaps and Reviewed findings as three separate
+cards in the Question audit right column with a 20 px gap. It also corrects the singular
+Global telemetry label from `1 signals` to `1 signal`.
+
+The Platform Administration figure sources were checked. Active-alert counts remain
+bounded to returned Alertmanager results, telemetry counts remain bounded to the defined
+metric keys, and operational-policy totals remain grouped reconciled settings rather than
+target rows. The focused platform API suite passed 9 tests / 89 assertions after its stale
+test-only metrics cache clear was aligned with the production `v3` cache key. The focused
+web suite passed 30 tests, TypeScript and ESLint passed, and diff checks were clean. The
+full web suite passed 209 tests; five unrelated pre-existing failures remained in a
+conversation-route mock and repository-wide documentation branding scan and were not
+included in this focused deployment.
+
+The API, worker and scheduler use `dolved-api:aef0b0b`, image ID
+`sha256:04fb8766468970727fb14b2cbd313e34caff7fa591dc2e56dedbfc2082369b32`.
+The web uses `dolved-web:aef0b0b`, image ID
+`sha256:6eef7db8269dbe8b09debdae31e51e2ddb48be5a2a1086378ee4b2b82451eae7`.
+All four application containers carry the exact OCI revision and are running without an
+OOM flag or restart. Migration and storage-init exited successfully. Public web and API
+HTTPS checks returned 200, the storage boundary returned 403, and the private backplane
+contained only Dify nginx plus the Dolved API and worker. Famvam remained at 13 running
+containers.
+
+The restricted pre-deployment backup is
+`/srv/dolved-pilot/backups/20261202-admin-ui-predeploy`. It contains Dolved and Dify
+database dumps, the Dolved object-store volume, protected environment configuration, the
+previous Compose definition and prior application-container identities. Every checksum
+entry verified; the checksum-manifest SHA-256 is
+`f3769f9de307599a8fcc661cc35c557190adb9858464c8c0e839b76d251b9b22`.
+
+The static provider-free preflight passed. The general live verifier's runtime loop was
+stopped on the retained Dify API `OOMKilled=true` history flag from the known memory-limit
+incident; bounded direct checks then verified the new application revision, health,
+completed jobs, HTTPS boundaries, exact backplane and neighbouring-service counts. The
+retained Dify API remained healthy with zero restarts and its original start time.
+
+The live production dataset read-back showed 15 enabled documents / 270 completed
+searchable segments, reflecting four documents already added by the user before this
+deployment. No ingestion, retrieval, generation or provider call was made during the
+deployment, and Dify workflow, model and retrieval configuration were untouched.
