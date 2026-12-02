@@ -810,3 +810,46 @@ are recorded in `LEGACY-RAG-RECOVERY.md`,
 `LEGACY-RAG-RESTORATION-REHEARSAL-20261202.md` and `CUSTOM-RAG-REINTEGRATION.md`. No provider
 call, deployment, production Dify change, corpus mutation or historical-evidence rewrite
 occurred.
+
+### Import completion and duplicate-handling deployment — 2 December 2026
+
+Main revision `163f93e49c7e901a62f287967697d497ecb8b60f` was deployed through the
+normal production Compose workflow. It prevents repeated exact-duplicate review items,
+reserves replacement for rejected source documents, auto-advances multi-document review,
+and presents a clear batch-level completion or needs-attention result with an expandable
+filename, status and date summary. Per-document completion email is replaced by one
+batch-level notification. Migration
+`2026_12_02_000001_add_import_item_dismissal` ran successfully in batch 10.
+
+The API, worker and scheduler use `dolved-api:163f93e`, image digest
+`sha256:5c7d80f2539292726a4d83f278e12996bae7586cb657e8554075e3aa539ed108`.
+The web uses `dolved-web:163f93e`, image digest
+`sha256:d0e6b8b5230fe86d764971206443b67b9633756a5915a2b754061bb8855b6551`.
+All four application containers carry the exact deployed OCI revision and are running
+without an OOM flag or restart; API and web health checks pass. The migration and
+storage-init jobs exited cleanly. Public web and API HTTPS checks returned 200, the storage
+boundary returned its expected 403, and the private Dify backplane contained only Dify
+nginx plus the Dolved API and worker. Dify nginx remained loopback-bound and the plugin
+daemon published no host port. Famvam remained at 13 running containers and was not
+modified.
+
+The restricted pre-deployment backup is
+`/srv/dolved-pilot/backups/20261202-import-workflow-predeploy`. Its checksum-manifest
+SHA-256 is `ed14225bcd55448ee4d3796d0bd3c5da980c653f48415372a8c281aff82b239b`;
+every listed file verified after deployment. The previous immutable application images and
+release remain available for rollback.
+
+The provider-free verifier passed preflight and was stopped while waiting on the retained
+Dify API `OOMKilled=true` history flag from the known memory-limit incident. That Dify API
+remained running and healthy with zero restarts and its start time was unchanged. Focused
+revision, migration, completed-service, HTTPS, private-network, port-boundary and
+neighbouring-service checks passed. No retrieval, generation or provider call was made.
+The deployment did not change the Dify workflow, model, retrieval settings or corpus.
+
+The live dataset read-back after deployment showed 14 enabled documents and 264 completed
+searchable segments. This differs from the earlier frozen 11-document / 248-segment
+baseline because three test uploads already existed before the deployment:
+`bulk-import-test-complaints-handling-procedure.docx`,
+`bulk-import-test-infection-prevention-control.pdf`, and
+`bulk-import-test-community-incident-reporting.docx`. They remain intact pending an
+explicitly scoped library cleanup; this deployment did not remove or add library content.
