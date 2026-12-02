@@ -867,3 +867,40 @@ file. Its checksum-manifest SHA-256 is
 listed artifact verified before deletion. The Dolved API and worker remained running
 without an OOM flag or restart; Famvam remained at 13 running containers. No retrieval,
 generation or provider call occurred during cleanup.
+
+### Multi-document review-state correction — 2 December 2026
+
+Main revision `a06f00f6db000150e5e96179080f22132e350bab` was deployed through the
+normal production Compose workflow. It resets all per-document form state whenever review
+moves to another import item, including manual previous/next navigation and automatic
+advance after saving. A sticky solid-accent header now identifies `Reviewing document X of
+Y`, shows the current filename and provides previous/next controls. Deleted-only document
+families are no longer presented as possible existing-document matches.
+
+Focused verification passed four API matching tests / 21 assertions, all 13 import-workflow
+UI tests, TypeScript checking, ESLint, Pint and diff checks. The API, worker and scheduler
+use `dolved-api:a06f00f`, image ID
+`sha256:66ace4d6cba8d1f39e36cd6231789762c7f0b943217fdd8f1aeb4162653bdaf4`.
+The web uses `dolved-web:a06f00f`, image ID
+`sha256:e716c56912aa73f05ab9ff880a747cd4e5874b50f9681f04cc548bd81b6ed321`.
+All four application containers carry the exact OCI revision and are running without an
+OOM flag or restart. Migration and storage-init jobs exited successfully. Public web and
+API HTTPS checks returned 200, the storage boundary returned its expected 403, and the
+private Dify backplane contained only Dify nginx plus the Dolved API and worker. Famvam
+remained at 13 running containers.
+
+The restricted pre-deployment backup is
+`/srv/dolved-pilot/backups/20261202-import-review-fix-predeploy`. It contains Dolved and
+Dify database dumps, the Dolved object-store volume, protected environment configuration
+and the previous Compose definition. Every checksum entry verified; the checksum-manifest
+SHA-256 is `9c41213e7ba741ae23944b0db320d8e927e819cb45713891e3579f1a91d5f73a`.
+
+David authorised removal of the four malformed 11:36–11:37 test uploads created before the
+correction. Their four guarded deletion operations completed through Dolved's supported
+lifecycle with both Dify-document and stored-object removal recorded, and each binding
+reached `deleted`. Direct Dify read-back found all four remote document IDs absent and the
+production dataset restored to 11 enabled documents / 248 completed searchable segments.
+
+The retained Dify API remained healthy with zero restarts and its original start time. Its
+known historical `OOMKilled=true` flag is unchanged. No retrieval, generation or provider
+call was made; Dify workflow, model, retrieval settings and configuration were untouched.
