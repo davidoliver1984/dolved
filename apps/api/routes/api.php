@@ -181,6 +181,8 @@ Route::middleware(['auth:sanctum', 'account.enabled', 'verified'])->group(functi
     Route::get('/workspaces/{workspacePublicId}/chat-locations', [WorkspaceLocationController::class, 'chatIndex']);
     Route::post('/workspaces/{workspacePublicId}/locations', [WorkspaceLocationController::class, 'store']);
     Route::patch('/workspaces/{workspacePublicId}/locations/{locationPublicId}/retire', [WorkspaceLocationController::class, 'retire']);
+    Route::get('/workspaces/{workspacePublicId}/question-review/feedback', [QuestionReviewController::class, 'feedback']);
+    Route::get('/workspaces/{workspacePublicId}/question-review/feedback/export/{format}', [QuestionReviewController::class, 'exportFeedback'])->whereIn('format', ['csv', 'json']);
     Route::get('/workspaces/{workspacePublicId}/question-review/policy', [QuestionReviewController::class, 'policy']);
     Route::put('/workspaces/{workspacePublicId}/question-review/policy', [QuestionReviewController::class, 'updatePolicy']);
     Route::get('/workspaces/{workspacePublicId}/question-review/questions', [QuestionReviewController::class, 'index']);

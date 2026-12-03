@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class AnswerFeedback extends Model
 {
+    public const REASONS = ['inaccurate', 'incomplete', 'unclear', 'outdated', 'other'];
+
     protected $table = 'answer_feedback';
 
     protected $guarded = [];

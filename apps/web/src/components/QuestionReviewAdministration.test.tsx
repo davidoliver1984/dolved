@@ -2,6 +2,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuestionReviewAdministration } from "@/components/QuestionReviewAdministration";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 vi.mock("@/lib/api", () => ({
   createQuestionReviewSubject: vi.fn(),
   firstError: (error: unknown) => error instanceof Error ? error.message : "Request failed",
@@ -37,4 +39,12 @@ describe("QuestionReviewAdministration", () => {
       "Reviewed findings",
     ]);
   });
+});
+
+it("opens a Feedback link through the purpose-audited detail request", async () => {
+  const { questionReviewDetail } = await import("@/lib/api");
+  vi.mocked(questionReviewDetail).mockRejectedValueOnce(new Error("Run unavailable"));
+  render(<QuestionReviewAdministration workspaceId="workspace-1" initialRun="run-1" />);
+  expect(await screen.findByText("Run unavailable")).toBeTruthy();
+  expect(questionReviewDetail).toHaveBeenCalledWith("workspace-1", "run-1", "Investigate answer feedback");
 });

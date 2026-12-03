@@ -2,6 +2,7 @@
 
 import { BookOpenCheck, CircleAlert, Eye, FolderSearch, LoaderCircle, Plus } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,7 +35,8 @@ const issueTypes = ["not_yet_established", "missing_content", "incomplete_or_unc
 const workflowStates = ["needs_review", "confirmed", "action_planned", "awaiting_verification", "resolved", "not_a_gap"];
 const label = (value: string) => value.replaceAll("_", " ");
 
-export function QuestionReviewAdministration({ workspaceId }: Readonly<{ workspaceId: string }>) {
+export function QuestionReviewAdministration({ workspaceId, initialRun }: Readonly<{ workspaceId: string; initialRun?: string }>) {
+  const router = useRouter();
   const [policy, setPolicy] = useState<QuestionReviewPolicy | null>(null);
   const [items, setItems] = useState<QuestionReviewItem[]>([]);
   const [subjects, setSubjects] = useState<QuestionReviewSubject[]>([]);
@@ -68,9 +70,18 @@ export function QuestionReviewAdministration({ workspaceId }: Readonly<{ workspa
     return () => { active = false; };
   }, [workspaceId]);
 
+  useEffect(() => {
+    if (!initialRun || !policy?.can_review) return;
+    let active = true;
+    void questionReviewDetail(workspaceId, initialRun, "Investigate answer feedback")
+      .then((detail) => { if (active) setSelected(detail); })
+      .catch((caught) => { if (active) setError(firstError(caught)); });
+    return () => { active = false; };
+  }, [workspaceId, initialRun, policy?.can_review]);
+
   const changePolicy = async (enabled: boolean) => {
     setBusy(true); setError(null);
-    try { setPolicy(await updateQuestionReviewPolicy(workspaceId, enabled, enabled && retrospective, enabled && retrospective ? retrospectiveDays : 0)); await refresh(); }
+    try { setPolicy(await updateQuestionReviewPolicy(workspaceId, enabled, enabled && retrospective, enabled && retrospective ? retrospectiveDays : 0)); router.refresh(); await refresh(); }
     catch (caught) { setError(firstError(caught)); }
     finally { setBusy(false); }
   };

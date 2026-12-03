@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\AnswerFeedback;
 use App\Models\GenerationRun;
 use App\Models\QuestionReview;
 use App\Models\QuestionReviewSubject;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceQuestionReviewPolicy;
+use App\Queries\Workspaces\FeedbackReport;
 use App\Queries\Workspaces\FindWorkspaceForUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,7 +40,7 @@ final class QuestionReviewController extends Controller
     public function policy(Request $request, string $workspacePublicId, FindWorkspaceForUser $workspaces): JsonResponse
     {
         $workspace = $this->workspace($request, $workspacePublicId, $workspaces);
-        Gate::authorize('viewAdministration', $workspace);
+        abort_unless(Gate::allows('viewAdministration', $workspace) || Gate::allows('reviewQuestions', $workspace), 403);
         $policy = $workspace->questionReviewPolicy;
 
         return response()->json(['data' => $this->policyPayload($policy, Gate::allows('manageQuestionReview', $workspace), Gate::allows('reviewQuestions', $workspace))]);
@@ -86,6 +88,27 @@ final class QuestionReviewController extends Controller
         });
 
         return response()->json(['data' => $this->policyPayload($policy, true, (bool) $policy->enabled)]);
+    }
+
+    public function feedback(Request $request, string $workspacePublicId, FindWorkspaceForUser $workspaces): JsonResponse
+    {
+        $workspace = $this->workspace($request, $workspacePublicId, $workspaces);
+        $policy = $this->authoriseReview($workspace);
+        $filters = $request->validate(['reason' => ['nullable', Rule::in([...AnswerFeedback::REASONS, 'unspecified'])],
+            'page' => ['sometimes', 'integer', 'min:1']]);
+        $report = new FeedbackReport($workspace, $policy->review_from);
+        $this->audit($workspace, $request->user(), 'feedback_report_viewed', metadata: $filters);
+
+        return response()->json($report->page($filters['reason'] ?? null))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function exportFeedback(Request $request, string $workspacePublicId, string $format, FindWorkspaceForUser $workspaces): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $workspace = $this->workspace($request, $workspacePublicId, $workspaces);
+        $policy = $this->authoriseReview($workspace);
+        $this->audit($workspace, $request->user(), 'feedback_exported', metadata: ['format' => $format, 'schema_version' => FeedbackReport::VERSION]);
+
+        return (new FeedbackReport($workspace, $policy->review_from))->download($format);
     }
 
     public function index(Request $request, string $workspacePublicId, FindWorkspaceForUser $workspaces): JsonResponse

@@ -19,8 +19,6 @@ final class AnswerFeedbackController extends Controller
 {
     private const RATINGS = ['helpful', 'not_helpful'];
 
-    private const REASONS = ['inaccurate', 'incomplete', 'unclear', 'outdated', 'other'];
-
     public function update(
         Request $request,
         string $workspacePublicId,
@@ -31,7 +29,7 @@ final class AnswerFeedbackController extends Controller
         [$conversation, $run] = $this->conversationAndRun($request, $workspaces, $workspacePublicId, $conversationPublicId, $runPublicId);
         $validated = $request->validate([
             'rating' => ['required', Rule::in(self::RATINGS)],
-            'reason_code' => ['nullable', Rule::in(self::REASONS)],
+            'reason_code' => ['nullable', Rule::in(AnswerFeedback::REASONS)],
             'comment' => ['nullable', 'string', 'max:1000'],
         ]);
         abort_if($run->assistant_message_id === null || $run->completed_at === null, 409, 'Feedback is available after the answer has been completed.');

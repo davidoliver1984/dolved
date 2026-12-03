@@ -100,6 +100,7 @@ export type Workspace = {
   slug: string;
   role: WorkspaceRole;
   branding?: EffectiveBranding;
+  can_review_questions?: boolean;
   pipeline_capabilities?: { document_processing: "dify" | "custom" | "unavailable"; chat_generation: "dify" | "custom"; status: "available" | "unavailable" };
 };
 
@@ -1058,6 +1059,32 @@ export type PotentialContentGap = {
 };
 
 const questionReviewRoot = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/question-review`;
+export type FeedbackRow = {
+  feedback_public_id: string; run_public_id: string; submitted_at: string;
+  reason_code: string | null; comment: string | null; location_name: string | null;
+};
+export type FeedbackSnapshot = {
+  summary: { total_rated: number; helpful: number; not_helpful: number };
+  data: FeedbackRow[];
+  meta: { page: number; last_page: number; total: number };
+};
+export function feedbackReport(workspaceId: string, reason: string, page: number) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (reason) params.set("reason", reason);
+  return apiFetch<FeedbackSnapshot>(`${questionReviewRoot(workspaceId)}/feedback?${params}`);
+}
+export async function downloadFeedback(workspaceId: string, format: "csv" | "json") {
+  const response = await fetch(`${clientEnvironment.NEXT_PUBLIC_API_URL}${questionReviewRoot(workspaceId)}/feedback/export/${format}`, {
+    credentials: "include", cache: "no-store", headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error("Feedback could not be exported. Check your review access and try again.");
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `answer-feedback.v1.${format}`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export async function questionReviewPolicy(workspaceId: string): Promise<QuestionReviewPolicy> {
   return (await apiFetch<{ data: QuestionReviewPolicy }>(`${questionReviewRoot(workspaceId)}/policy`)).data;
 }

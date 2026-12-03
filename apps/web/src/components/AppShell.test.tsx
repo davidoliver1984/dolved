@@ -60,6 +60,15 @@ describe("AppShell", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: "Medication safety" }).getAttribute("href")).toBe("/app/workspaces/workspace-1/conversations/conversation-1"));
   });
 
+  it.each([true, false])("shows Feedback according to the review grant (%s)", async (granted) => {
+    render(<AppShell canOperatePlatform={false} user={user} workspaces={[{
+      public_id: "workspace-1", name: "Alderbridge", slug: "alderbridge", role: "member", can_review_questions: granted,
+    }]}><p>Workspace content</p></AppShell>);
+    await waitFor(() => expect(listConversationsMock).toHaveBeenCalled());
+    const link = screen.queryByRole("link", { name: "Feedback" });
+    expect(link?.getAttribute("href") ?? null).toBe(granted ? "/app/workspaces/workspace-1/feedback" : null);
+  });
+
   it("stacks sidebar utilities when the navigation is collapsed", async () => {
     const userInteraction = userEvent.setup();
     const view = render(

@@ -73,6 +73,8 @@ class WorkspaceAccessTest extends TestCase
                     'name' => $workspace->name,
                     'slug' => $workspace->slug,
                     'role' => WorkspaceRole::Member->value,
+                    'can_review_questions' => false,
+                    'pipeline_capabilities' => app(\App\Support\Pipeline\ActivePipelineCapabilities::class)->workspace($workspace),
                 ],
             ]);
     }

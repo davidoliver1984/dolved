@@ -111,7 +111,7 @@ export function AppShell({ canOperatePlatform, children, user, workspaces }: App
     [workspaceId, workspaces],
   );
   const [refreshedBranding, setRefreshedBranding] = useState<{ workspaceId: string; data: EffectiveBranding } | null>(null);
-  const isAdministration = workspaceSection(pathname, workspaceId, "administration");
+  const isAdministration = workspace?.role !== "member" && workspaceSection(pathname, workspaceId, "administration");
   const isPlatformAdministration = pathname.startsWith("/app/platform/");
   const branding = refreshedBranding?.workspaceId === workspaceId ? refreshedBranding.data : workspace?.branding ?? DEFAULT_BRANDING;
   const effectiveBranding = isPlatformAdministration ? DEFAULT_BRANDING : branding;
@@ -190,6 +190,9 @@ export function AppShell({ canOperatePlatform, children, user, workspaces }: App
       {workspace?.role !== "member" ? <Link aria-current={isDocuments ? "page" : undefined} className={activeClass(isDocuments)} href={`/app/workspaces/${workspaceId}/documents`} onClick={closeMobileNavigation}>
         <FileText aria-hidden="true" className="size-5 shrink-0" />
         {sidebarLabel("Documents")}
+      </Link> : null}
+      {workspace?.can_review_questions ? <Link aria-current={workspaceSection(pathname, workspaceId, "feedback") ? "page" : undefined} className={activeClass(workspaceSection(pathname, workspaceId, "feedback"))} href={`/app/workspaces/${workspaceId}/feedback`} onClick={closeMobileNavigation}>
+        <LineChart aria-hidden="true" className="size-5 shrink-0" />{sidebarLabel("Feedback")}
       </Link> : null}
       {workspace?.role !== "member" ? (
         <Link aria-current={isAdministration ? "page" : undefined} className={activeClass(isAdministration)} href={`/app/workspaces/${workspaceId}/administration`} onClick={closeMobileNavigation}>
